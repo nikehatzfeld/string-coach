@@ -348,18 +348,19 @@ export const STYLES = STYLE_ORDER.filter((st) => LIBRARY.some((s) => s.style ===
 export const VOCAL_GENRES = ['Raps originaux', 'Rap US', 'Rap français', 'R&B & soul', 'Pop & rock', 'Années 80', 'Années 90', 'Variété française', 'Chanson française', 'Reggae', 'Électro & dance', 'Comédies musicales', 'Gospel & jazz', 'Comptines', 'Noël', 'Folk & monde'] as const;
 const FOR_ALL = new Set(['Mes morceaux', 'Années 80', 'Années 90', 'Pop & rock', 'Variété française', 'Rap US', 'Rap français', 'R&B & soul', 'Reggae', 'Électro & dance', 'Comédies musicales', 'Comptines', 'Chanson française', 'Noël', 'Folk & monde', 'Chants & cantiques', 'Gospel & jazz', 'Blues', 'Fêtes', 'Gammes & arpèges', 'Exercices']);
 
+/** Morceau chargé par l'utilisateur (transcription, import de bibliothèque ou MIDI). */
+export const isPersonal = (song: Song): boolean => /^(user|lib|midi)-/.test(song.id);
+
 /**
  * Répertoire par instrument : chansons, folk, Noël, blues… pour tous ; le répertoire classique
  * suit l'instrument d'origine de la partition (violon, flûte, voix) ; la guitare garde les chansons,
  * les morceaux à accords et les mélodies faciles des méthodes.
  */
 export function songFor(song: Song, inst: InstrumentId): boolean {
+  // Morceaux personnels (transcriptions, imports JSON / MIDI) : jouables à tous les instruments, quel que
+  // soit l'instrument choisi à l'import (y compris ceux déjà enregistrés).
+  if (isPersonal(song)) return true;
   if (song.instruments) return song.instruments.includes(inst);
-  // Morceaux personnels sans instrument précisé : chanson (paroles, instru) → voix ; sinon instruments mélodiques.
-  if (/^(user|lib|midi)-/.test(song.id)) {
-    const vocal = !!(lyricsOf(song) || song.timedLyrics?.length || song.audio || (VOCAL_GENRES as readonly string[]).includes(song.style));
-    return vocal ? inst === 'voice' || (inst === 'guitar' && !!song.chords) : inst !== 'voice';
-  }
   const ex = song as Song & { only?: InstrumentId };
   if (ex.only) return ex.only === inst;
   if (song.id.endsWith('~facile')) {

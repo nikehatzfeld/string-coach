@@ -6,4 +6,6 @@ export default defineConfig({
   base: process.env.BASE_PATH ?? '/',
   plugins: [alphaTab()],
   server: { host: true },
+  // Worker de calcul en module ES : il charge TF.js et transformers.js à la demande.
+  worker: { format: 'es' },
 });

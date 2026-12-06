@@ -1,6 +1,7 @@
 import type { Song } from '../songs/alphatex';
 import { matchChord } from './chord-detector';
 import { voiceSegments } from './karaoke';
+import { pitchInWorker } from './ml-client';
 
 /**
  * Transcription audio → partition (Basic Pitch de Spotify, licence Apache-2.0), entièrement dans
@@ -254,22 +255,7 @@ export function toWav(data: Float32Array, rate: number): Blob {
 
 async function pitchNotes(data: Float32Array, onProgress: (p: number, msg: string) => void): Promise<TNote[]> {
   onProgress(0.15, 'Chargement du modèle…');
-  const bp = await import('@spotify/basic-pitch');
-  const model = new bp.BasicPitch(`${import.meta.env.BASE_URL}basic-pitch/model.json`);
-  const frames: number[][] = [];
-  const onsets: number[][] = [];
-  const contours: number[][] = [];
-  await model.evaluateModel(
-    data,
-    (f, o, c) => {
-      frames.push(...f);
-      onsets.push(...o);
-      contours.push(...c);
-    },
-    (p) => onProgress(0.15 + p * 0.8, `Analyse des notes : ${Math.round(p * 100)} %`),
-  );
-  const ev = bp.noteFramesToTime(bp.addPitchBendsToNoteEvents(contours, bp.outputToNotesPoly(frames, onsets, 0.5, 0.3, 8)));
-  return ev.map((n) => ({ start: n.startTimeSeconds, dur: n.durationSeconds, midi: n.pitchMidi, amp: n.amplitude }));
+  return pitchInWorker(data, (p, msg) => onProgress(0.15 + p * 0.8, msg));
 }
 
 export interface TranscribeResult {

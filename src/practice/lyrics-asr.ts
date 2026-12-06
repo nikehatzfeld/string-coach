@@ -1,4 +1,5 @@
 import { syllabifyWord, type TimedSyllable } from './karaoke';
+import { asrInWorker } from './ml-client';
 
 /**
  * Reconnaissance des paroles dans la voix d'un enregistrement personnel (Whisper, dans le navigateur,
@@ -13,49 +14,9 @@ export interface Word {
 
 export type AsrLang = 'fr' | 'en' | 'auto';
 
-const MODEL = 'onnx-community/whisper-base_timestamped';
-
-export async function recognizeWords(audio16k: Float32Array, lang: AsrLang, onProgress: (p: number, msg: string) => void): Promise<Word[]> {
-  onProgress(0, 'Chargement de la reconnaissance des paroles (une seule fois, ~80 Mo)…');
-  const { pipeline } = await import('@huggingface/transformers');
-  const files = new Map<string, number>();
-  let loaded = false;
-  const progress_callback = (e: { status?: string; file?: string; progress?: number }) => {
-    if (loaded || e.status !== 'progress' || !e.file) return;
-    files.set(e.file, e.progress ?? 0);
-    const avg = [...files.values()].reduce((a, b) => a + b, 0) / files.size;
-    onProgress(avg / 200, `Téléchargement du modèle de paroles : ${Math.round(avg)} %`);
-  };
-  // WebGPU seulement s'il est vraiment disponible ; sinon calcul sur le processeur (WASM).
-  const nav = navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown> } };
-  let gpu = false;
-  try {
-    gpu = !!(await nav.gpu?.requestAdapter());
-  } catch {
-    gpu = false;
-  }
-  const make = (device: 'webgpu' | 'wasm') =>
-    pipeline('automatic-speech-recognition', MODEL, { dtype: 'q8', device, progress_callback } as Record<string, unknown>);
-  let asr;
-  try {
-    asr = await make(gpu ? 'webgpu' : 'wasm');
-  } catch (e) {
-    if (!gpu) throw e;
-    asr = await make('wasm');
-  }
-  loaded = true;
-  onProgress(0.5, 'Écoute des paroles…');
-  const out = (await asr(audio16k, {
-    ...(lang === 'auto' ? {} : { language: lang === 'fr' ? 'french' : 'english' }),
-    task: 'transcribe',
-    return_timestamps: 'word',
-    chunk_length_s: 30,
-    stride_length_s: 5,
-  } as Record<string, unknown>)) as { chunks?: { text: string; timestamp: [number, number | null] }[] };
-  onProgress(1, 'Paroles reconnues');
-  return (out.chunks ?? [])
-    .map((c) => ({ text: c.text.trim(), start: c.timestamp[0], end: c.timestamp[1] ?? c.timestamp[0] + 0.3 }))
-    .filter((w) => w.text && Number.isFinite(w.start));
+/** Calcul dans un worker (ml-worker.ts) : la page reste fluide pendant l'écoute. */
+export function recognizeWords(audio16k: Float32Array, lang: AsrLang, onProgress: (p: number, msg: string) => void): Promise<Word[]> {
+  return asrInWorker(audio16k, lang, onProgress);
 }
 
 /** Début de ligne pour chaque mot : après un silence, une ponctuation finale, ou 12 mots. */

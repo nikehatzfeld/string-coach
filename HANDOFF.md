@@ -117,6 +117,13 @@ Fichier à lire en premier pour reprendre le travail depuis n'importe quel appar
 - Import de bibliothèque JSON (docs/format-bibliotheque.md, src/songs/library-import.ts) + prompt Grok (docs/prompt-grok-bibliotheque.md) ; genres Rap US/FR, R&B, Reggae, Électro, Comédies musicales.
 - Transcrire : voix retirée dans le navigateur (L−R + graves du centre) ou pistes séparées fournies ; instru stockée en IndexedDB (src/state/audio-store.ts), jouée synchronisée dans le lecteur (playbackRate, preservesPitch).
 
+## v0.16 (06/12/2026)
+- Transcription : calculs lourds (Basic Pitch, Whisper) dans un worker (src/practice/ml-worker.ts, ml-client.ts) : la page ne gèle plus ; bouton ⏹ Annuler ; écran maintenu allumé pendant l'analyse.
+- Piège corrigé : TF.js WebGL appelle `!window` → plantage silencieux dans un worker (attente GPU sans fin) ; `globalThis.window = undefined` au début du worker + test du backend avant usage (repli processeur).
+- Whisper par tranches de 30 s (avancement visible, tranches silencieuses sautées) ; WebGPU : encodeur fp32 + décodeur q4.
+- 📦 Lot : plusieurs audios d'un coup, paroles appariées par nom de fichier (.txt ou .lrc horodaté), enregistrement au fil de l'eau (src/practice/song-builder.ts).
+- Chansons chargées (user-, lib-, midi-) jouables à tous les instruments, y compris celles déjà enregistrées (songFor).
+
 ## Décisions prises
 
 | Sujet | Décision | Pourquoi |
