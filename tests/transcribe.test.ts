@@ -42,3 +42,17 @@ describe('transcription', () => {
     expect(out).toEqual([{ s: 0, e: 6, midi: 60 }, { s: 6, e: 12, midi: 64 }]);
   });
 });
+
+import { timedUnderNotes } from '../src/songs/alphatex';
+describe('paroles calées sous les notes (voix)', () => {
+  it('une étiquette par note, liaisons et notes vides alignées', () => {
+    const tl = [
+      { t: 0, s: 'Je' },
+      { t: 1, s: 'vil-' },
+      { t: 1.2, s: 'le' },
+      { t: 1.4, s: 'ce' },
+      { t: 3, s: 'soir' },
+    ];
+    expect(timedUnderNotes(tl, ['Do', 'Ré', '_', 'Mi', 'Fa'], [0, 1, 1.5, 2, 3])).toEqual(['Je', 'ville+ce', '_', '+', 'soir']);
+  });
+});

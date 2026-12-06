@@ -92,7 +92,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   let mic: MicPitchDetector | null = null;
 
   app.innerHTML = `
-    <div class="player mode-${mode}">
+    <div class="player mode-${mode} inst-${inst.id}">
     <header class="top player-top">
       <button id="back" class="ghost" aria-label="Retour">←</button>
       <div class="ptitle"><h1>${esc(title)}</h1>${
@@ -124,7 +124,8 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       <button id="loop" class="only-live more" aria-pressed="false">Boucle</button>
       <button id="metro" class="only-live more" aria-pressed="false">Métronome</button>
       <button id="countin" class="only-live more" aria-pressed="false">Décompte</button>
-      <button id="backing" class="more" aria-pressed="${prefs.backing}" hidden title="Fond musical : accords, basse et batterie">🎶 Accompagnement</button>
+      ${personal ? `<span id="musicInfo" class="music-info">${source.kind === 'library' && source.song.audio ? '⏳ Instru…' : '🔇 Pas d’instru enregistrée pour ce morceau : retranscris-le depuis le mp3 (stéréo) pour avoir la musique.'}</span>` : ''}
+      <button id="backing" class="${personal ? '' : 'more'}" aria-pressed="${prefs.backing}" hidden title="Fond musical : accords, basse et batterie">🎶 Accompagnement</button>
       ${versionable ? `<select id="verSel" title="Version du morceau : sans démanché, ou jusqu’en 3e position (transposée si besoin)${versionNote ? ` · ${versionNote}` : ''}" aria-label="Version">
         <option value="auto" ${prefs.violinVersion === 'auto' ? 'selected' : ''}>🎻 Version auto (selon mon niveau)</option>
         <option value="orig" ${prefs.violinVersion === 'orig' ? 'selected' : ''}>Version originale</option>
@@ -344,6 +345,8 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
           // Partition synchronisée depuis un autre appareil, ou données du site effacées : l'instru n'est pas ici.
           instruMissing = '🔇 Instru originale introuvable sur cet appareil (elle reste sur l’appareil où le morceau a été transcrit) : accompagnement généré à la place.';
           $('status').textContent = instruMissing;
+          const mi = document.getElementById('musicInfo');
+          if (mi) mi.textContent = '🔇 Instru introuvable sur cet appareil : retranscris le morceau ici pour avoir la musique.';
           return;
         }
         instruUrl = URL.createObjectURL(blob);
@@ -353,6 +356,8 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
         if (new URLSearchParams(location.search).has('debug')) (window as unknown as { __instru: unknown }).__instru = instru;
         $('backing').hidden = false;
         $('backing').textContent = '🎶 Instru originale';
+        const mi = document.getElementById('musicInfo');
+        if (mi) mi.hidden = true;
         applyBacking();
       })
       .catch(() => {});
@@ -390,7 +395,9 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     const want = instruTime(tick);
     if (Math.abs(instru.currentTime - want) > 0.25) instru.currentTime = Math.max(0, want);
     if (instru.paused)
-      void instru.play().catch(() => {
+      void instru.play().catch((err: DOMException) => {
+        // play() interrompu par un pause() (changement d'état rapide du lecteur) : pas un blocage.
+        if (err?.name === 'AbortError') return;
         // Lecture refusée par le navigateur : on revient à l'accompagnement synthétique pour avoir du son.
         if (!instruBlocked) {
           instruBlocked = true;
@@ -617,12 +624,17 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       // Paroles calées dans le temps : chaque note reçoit la syllabe qui se chante à son instant.
       const tl = source.song.timedLyrics;
       const spq = 60 / source.song.tempo;
+      let used = -1;
       for (const b of v.trackBeats) {
         if (b.isRest || !b.notes.length || b.notes.every((n) => n.isTieDestination)) continue;
         const sec = (b.absolutePlaybackStart / 960) * spq;
         let k = -1;
         for (let i = 0; i < tl.length && tl[i].t <= sec + 0.2; i++) k = i;
-        if (k >= 0) lyricIndex.set(b, k);
+        // Une syllabe déjà donnée à une note précédente n'est pas répétée sur les notes suivantes.
+        if (k > used) {
+          lyricIndex.set(b, k);
+          used = k;
+        }
       }
       return lyrics.setLines(tl);
     }
@@ -1178,6 +1190,17 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
 
   async function startGame() {
     // Débloque l'audio du lecteur pendant le clic (Safari / Android refusent de démarrer le son plus tard).
+    if (instru && instru.paused) {
+      const a = instru;
+      a.muted = true;
+      void a
+        .play()
+        .then(() => {
+          if (!gameRunning) a.pause();
+          a.muted = !prefs.backing;
+        })
+        .catch(() => (a.muted = !prefs.backing));
+    }
     try {
       api.play();
       api.pause();
