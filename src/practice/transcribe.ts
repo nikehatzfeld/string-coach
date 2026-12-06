@@ -67,21 +67,56 @@ export function melodyLine(notes: TNote[]): TNote[] {
   return out;
 }
 
+/**
+ * Voix transcrite → ligne chantable : les variations d'un demi-ton sur une note brève (vibrato, glissé,
+ * attaque par en dessous) sont fondues dans la note voisine, et les micro-silences entre deux notes comblés.
+ */
+export function smoothMelody(ev: { s: number; e: number; midi: number }[], g: number): { s: number; e: number; midi: number }[] {
+  const out: { s: number; e: number; midi: number }[] = [];
+  for (const x of ev) {
+    const prev = out[out.length - 1];
+    if (prev && x.s - prev.e <= g) prev.e = x.s; // micro-silence comblé
+    if (prev && prev.e === x.s && Math.abs(x.midi - prev.midi) <= 1 && (x.e - x.s <= g || prev.e - prev.s <= g)) {
+      // La note la plus longue l'emporte.
+      if (x.e - x.s > prev.e - prev.s) prev.midi = x.midi;
+      prev.e = x.e;
+      continue;
+    }
+    out.push({ ...x });
+  }
+  return out;
+}
+
 /** Notation compacte (notation.ts) quantifiée à la double croche, accords par mesure si demandé. */
-export function notesToNotation(all: TNote[], bpm: number, ts: [number, number] = [4, 4], withChords = true, opts: { t0?: number; melody?: TNote[] } = {}): string {
-  const mel = opts.melody ? melodyLine(opts.melody) : melodyLine(all);
+export function notesToNotation(
+  all: TNote[],
+  bpm: number,
+  ts: [number, number] = [4, 4],
+  withChords = true,
+  opts: { t0?: number; melody?: TNote[]; simple?: boolean } = {},
+): string {
+  let mel = opts.melody ? melodyLine(opts.melody) : melodyLine(all);
   if (!mel.length) return '';
   const six = 60 / bpm / 4; // durée d'une double croche
+  // Simplifié (voix transcrite) : grille à la croche, sinon à la double croche.
+  const g = opts.simple ? 2 : 1;
+  if (opts.simple) {
+    // Attaques fantômes (souffle, consonne) : trop courtes pour être chantées comme des notes.
+    const kept = mel.filter((n) => n.dur >= Math.min(0.09, six));
+    if (kept.length) mel = kept;
+  }
   const barLen = (ts[0] * 16) / ts[1];
   const t0 = opts.t0 ?? mel[0].start;
-  const q = (t: number) => Math.max(0, Math.round((t - t0) / six));
+  const q = (t: number) => Math.max(0, Math.round((t - t0) / six / g) * g);
   const ev = mel.map((n, i) => {
     const s = q(n.start);
-    const nextS = i + 1 < mel.length ? q(mel[i + 1].start) : s + Math.max(1, Math.round(n.dur / six));
-    return { s, e: Math.max(s + 1, Math.min(nextS, s + Math.max(1, Math.round(n.dur / six)))), midi: n.midi };
+    const len = Math.max(g, Math.round(n.dur / six / g) * g);
+    const nextS = i + 1 < mel.length ? q(mel[i + 1].start) : s + len;
+    return { s, e: Math.max(s + g, Math.min(nextS, s + len)), midi: n.midi };
   });
   // Notes à la même position après quantification : on garde la première.
-  const uniq = ev.filter((x, i) => i === 0 || x.s > ev[i - 1].s);
+  let uniq = ev.filter((x, i) => i === 0 || x.s > ev[i - 1].s);
+  if (opts.simple) uniq = smoothMelody(uniq, g);
   const total = uniq[uniq.length - 1].e;
   const nBars = Math.ceil(total / barLen);
   const chords: (string | null)[] = [];
@@ -149,7 +184,7 @@ export function notesToNotation(all: TNote[], bpm: number, ts: [number, number] 
   return bars.join(' | ');
 }
 
-export function notesToSong(notes: TNote[], title: string, bpm: number, ts: [number, number] = [4, 4], withChords = true, audioId?: string): Song {
+export function notesToSong(notes: TNote[], title: string, bpm: number, ts: [number, number] = [4, 4], withChords = true, audioId?: string, simple = true): Song {
   const first = melodyLine(notes)[0];
   return {
     ...(audioId && first ? { audio: { id: audioId, offset: first.start } } : {}),
@@ -160,7 +195,7 @@ export function notesToSong(notes: TNote[], title: string, bpm: number, ts: [num
     level: 3,
     tempo: bpm,
     timeSignature: ts,
-    notation: notesToNotation(notes, bpm, ts, withChords),
+    notation: notesToNotation(notes, bpm, ts, withChords, { simple }),
   };
 }
 

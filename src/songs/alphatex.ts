@@ -63,6 +63,8 @@ export interface Song {
   audio?: { id: string; offset: number };
   /** Passages chantés détectés dans l'audio (s, temps de la partition) : sert à recaler des paroles. */
   voiceSegments?: [number, number][];
+  /** Chant parlé (rap) : au micro, seul le placement des syllabes compte, pas la hauteur. */
+  flow?: boolean;
   /** Rap : vers dits par la synthèse vocale, mesure par mesure. */
   spoken?: import('../audio/rap-voice').Spoken;
   /** Karaoké calé dans le temps (s depuis le début de la partition). */

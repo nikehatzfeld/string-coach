@@ -621,6 +621,8 @@ input[type='range'] { accent-color: var(--accent); width: 8rem; }
 .ly-now .now { color: var(--accent); transform: scale(1.18); text-shadow: 0 0 12px rgba(255,181,71,0.55); }
 .ly-next { font-size: 0.95rem; color: var(--muted); }
 .tr-modal { text-align: left; } .tr-row { display: flex; gap: 0.5rem; align-items: center; margin: 0.4rem 0; }
+.tr-saved { border: 1px solid #2e9d5b; background: rgba(46, 157, 91, 0.12); border-radius: 8px; padding: 0.6rem 0.8rem; margin: 0.5rem 0; }
+.tr-saved.warn { border-color: #d08a1a; background: rgba(208, 138, 26, 0.14); }
 .tr-list { list-style: none; padding: 0; max-height: 10rem; overflow: auto; } .tr-list li { display: flex; justify-content: space-between; }
 
 /* =====================================================================
@@ -822,3 +824,7 @@ details[open].badges-strip > summary h2::after, details[open].files-box > summar
 .an-bar { height: 8px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
 .an-bar span { display: block; height: 100%; border-radius: inherit; }
 .modal.results { max-height: 92vh; overflow-y: auto; }
+
+.inst-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.6rem; margin: 0.8rem 0; }
+.inst-grid button { font-size: 1.15rem; padding: 0.9rem; }
+.ptitle .pinst { font-size: 0.85rem; width: auto; max-width: 11rem; flex: none; align-self: flex-start; padding: 0.2rem 0.5rem; }

@@ -62,6 +62,8 @@ export function closePlayer(): void {
 export function openPlayer(app: HTMLElement, source: Source, onExit: () => void, initialMode: Mode = 'live'): void {
   closePlayer();
   const inst = INSTRUMENTS[prefs.instrument];
+  // Morceau personnel : jouable à tous les instruments, choix direct dans l'en-tête.
+  const personal = source.kind === 'library' && /^(user|lib|midi)-/.test(source.song.id);
   // Violon : version 1re position / jusqu'en 3e (transposée si besoin), selon le choix ou le niveau du parcours.
   const baseSong = source.kind === 'library' ? source.song : null;
   const versionable = !!baseSong && inst.id === 'violin' && baseSong.style !== 'Exercices' && !baseSong.string && !baseSong.position && !/~pos\d$/.test(baseSong.id) && baseSong.level <= 4;
@@ -77,7 +79,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     }
   }
   // Rap : le chant est jugé sur le placement (flow), pas sur la justesse.
-  const rapFlow = inst.kind === 'voice' && source.kind === 'library' && isRap(source.song.style);
+  const rapFlow = inst.kind === 'voice' && source.kind === 'library' && (isRap(source.song.style) || !!source.song.flow);
   // Rap : les vers sont dits par une vraie voix (synthèse vocale) à la place des notes « ooh ».
   const spoken = rapFlow && source.kind === 'library' ? source.song.spoken : undefined;
   const rapVoice = spoken && source.kind === 'library' && speechSupported() ? new RapVoice(spoken, source.song.tempo) : null;
@@ -93,7 +95,11 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     <div class="player mode-${mode}">
     <header class="top player-top">
       <button id="back" class="ghost" aria-label="Retour">←</button>
-      <div class="ptitle"><h1>${esc(title)}</h1>${best ? `<span class="pbest">Record ${best.best.toLocaleString('fr-FR')} · ${'★'.repeat(best.stars)}${'☆'.repeat(3 - best.stars)}</span>` : ''}</div>
+      <div class="ptitle"><h1>${esc(title)}</h1>${
+        personal
+          ? `<select id="instSel" class="pinst" aria-label="Instrument">${(['voice', 'recorder', 'violin', 'guitar'] as const).map((id) => `<option value="${id}" ${prefs.instrument === id ? 'selected' : ''}>${INSTRUMENTS[id].icon} ${INSTRUMENTS[id].label}</option>`).join('')}</select>`
+          : `<span class="pinst muted">${inst.icon} ${inst.label}</span>`
+      }${best ? `<span class="pbest">Record ${best.best.toLocaleString('fr-FR')} · ${'★'.repeat(best.stars)}${'☆'.repeat(3 - best.stars)}</span>` : ''}</div>
       <div class="seg modes" role="group" aria-label="Mode">
         <button data-mode="live">🎧 Écoute</button>
         <button data-mode="step">🎯 Pas à pas</button>
@@ -217,7 +223,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   api.playerReady.on(() => {
     playBtn.disabled = false;
     stopBtn.disabled = false;
-    $('status').textContent = '';
+    $('status').textContent = instruMissing;
   });
   let firstRender = true;
   api.renderFinished.on(() => {
@@ -329,11 +335,17 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   // ---------- Instru originale (piste audio personnelle) ----------
   const songAudio = source.kind === 'library' ? source.song.audio : undefined;
   let instru: HTMLAudioElement | null = null;
+  let instruMissing = '';
   let instruUrl = '';
   if (songAudio) {
     void loadAudio(songAudio.id)
       .then((blob) => {
-        if (!blob) return;
+        if (!blob) {
+          // Partition synchronisée depuis un autre appareil, ou données du site effacées : l'instru n'est pas ici.
+          instruMissing = '🔇 Instru originale introuvable sur cet appareil (elle reste sur l’appareil où le morceau a été transcrit) : accompagnement généré à la place.';
+          $('status').textContent = instruMissing;
+          return;
+        }
         instruUrl = URL.createObjectURL(blob);
         instru = new Audio(instruUrl);
         (instru as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch = true;
@@ -392,6 +404,13 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     }
   };
   api.playerPositionChanged.on((e) => syncInstru(e.currentTick, api.playerState === 1));
+  document.getElementById('instSel')?.addEventListener('change', (e) => {
+    prefs.instrument = (e.target as HTMLSelectElement).value as typeof prefs.instrument;
+    savePrefs();
+    instru?.pause();
+    api.stop();
+    if (source.kind === 'library') openPlayer(app, source, onExit, mode);
+  });
   document.getElementById('verSel')?.addEventListener('change', (e) => {
     prefs.violinVersion = (e.target as HTMLSelectElement).value as typeof prefs.violinVersion;
     savePrefs();
@@ -612,6 +631,8 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       return lyrics.setMessage(
         '🎤 <strong>Instru seule</strong> : ce morceau n’a ni mélodie ni paroles (grille d’accords). Appuie sur ▶ Lecture et chante ou rappe librement. Pour le karaoké : ajoute les paroles et la mélodie dans le fichier d’import, ou utilise <strong>🎧 Transcrire</strong> avec ton mp3 pour avoir l’instru originale.',
       );
+    if (!text && source.kind === 'library' && source.song.id.startsWith('user-'))
+      return lyrics.setMessage('🎤 <strong>Pas de paroles</strong> pour ce morceau. Ajoute-les : <strong>🎧 Transcrire</strong> › Mes transcriptions › <strong>✏️ Paroles</strong> (colle le texte, ou un .lrc).');
     if (!text) return lyrics.setSyllables([]);
     const syl = lyricSyllables(text);
     let k = 0;
@@ -912,6 +933,27 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     board.show(cur ? [cur] : [], at(1), at(2));
   }
 
+  /**
+   * Pas à pas avec instru originale : chaque note validée fait entendre le passage de l'instru
+   * correspondant (jusqu'à la note suivante, 4 s max), pour avancer dans la musique au rythme de l'élève.
+   */
+  let stepStop: ReturnType<typeof setTimeout> | undefined;
+  function stepInstru(index: number) {
+    const a = instru;
+    const beat = beatsByTarget[index];
+    if (!a || !beat || instruBlocked || !prefs.backing) return;
+    const next = beatsByTarget[index + 1];
+    const from = beat.absolutePlaybackStart;
+    const to = next ? next.absolutePlaybackStart : from + beat.playbackDuration;
+    const rate = Math.max(0.5, Math.min(2, (Number(bpmInput.value) || originalBpm) / originalBpm));
+    const secs = Math.min(4, ((to - from) / 960) * (60 / (source.kind === 'library' ? source.song.tempo : 120)) / rate);
+    clearTimeout(stepStop);
+    a.playbackRate = rate;
+    a.currentTime = Math.max(0, instruTime(from));
+    void a.play().catch(() => {});
+    stepStop = setTimeout(() => a.pause(), secs * 1000);
+  }
+
   function setVerdict(text: string, cls: string) {
     const el = $('verdict');
     el.textContent = text;
@@ -957,6 +999,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
         hadError = false;
         setVerdict(j === 'perfect' ? '✔ Parfait !' : '✔ Juste', 'ok');
         pulse($('tNote'));
+        stepInstru(u.index);
         showTarget();
         break;
       }
