@@ -824,3 +824,7 @@ details[open].badges-strip > summary h2::after, details[open].files-box > summar
 .an-bar { height: 8px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
 .an-bar span { display: block; height: 100%; border-radius: inherit; }
 .modal.results { max-height: 92vh; overflow-y: auto; }
+
+.inst-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.6rem; margin: 0.8rem 0; }
+.inst-grid button { font-size: 1.15rem; padding: 0.9rem; }
+.ptitle .pinst { font-size: 0.85rem; width: auto; max-width: 11rem; flex: none; align-self: flex-start; padding: 0.2rem 0.5rem; }

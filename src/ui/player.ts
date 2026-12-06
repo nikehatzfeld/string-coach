@@ -62,6 +62,8 @@ export function closePlayer(): void {
 export function openPlayer(app: HTMLElement, source: Source, onExit: () => void, initialMode: Mode = 'live'): void {
   closePlayer();
   const inst = INSTRUMENTS[prefs.instrument];
+  // Morceau personnel : jouable à tous les instruments, choix direct dans l'en-tête.
+  const personal = source.kind === 'library' && /^(user|lib|midi)-/.test(source.song.id);
   // Violon : version 1re position / jusqu'en 3e (transposée si besoin), selon le choix ou le niveau du parcours.
   const baseSong = source.kind === 'library' ? source.song : null;
   const versionable = !!baseSong && inst.id === 'violin' && baseSong.style !== 'Exercices' && !baseSong.string && !baseSong.position && !/~pos\d$/.test(baseSong.id) && baseSong.level <= 4;
@@ -93,7 +95,11 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     <div class="player mode-${mode}">
     <header class="top player-top">
       <button id="back" class="ghost" aria-label="Retour">←</button>
-      <div class="ptitle"><h1>${esc(title)}</h1>${best ? `<span class="pbest">Record ${best.best.toLocaleString('fr-FR')} · ${'★'.repeat(best.stars)}${'☆'.repeat(3 - best.stars)}</span>` : ''}</div>
+      <div class="ptitle"><h1>${esc(title)}</h1>${
+        personal
+          ? `<select id="instSel" class="pinst" aria-label="Instrument">${(['voice', 'recorder', 'violin', 'guitar'] as const).map((id) => `<option value="${id}" ${prefs.instrument === id ? 'selected' : ''}>${INSTRUMENTS[id].icon} ${INSTRUMENTS[id].label}</option>`).join('')}</select>`
+          : `<span class="pinst muted">${inst.icon} ${inst.label}</span>`
+      }${best ? `<span class="pbest">Record ${best.best.toLocaleString('fr-FR')} · ${'★'.repeat(best.stars)}${'☆'.repeat(3 - best.stars)}</span>` : ''}</div>
       <div class="seg modes" role="group" aria-label="Mode">
         <button data-mode="live">🎧 Écoute</button>
         <button data-mode="step">🎯 Pas à pas</button>
@@ -398,6 +404,13 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     }
   };
   api.playerPositionChanged.on((e) => syncInstru(e.currentTick, api.playerState === 1));
+  document.getElementById('instSel')?.addEventListener('change', (e) => {
+    prefs.instrument = (e.target as HTMLSelectElement).value as typeof prefs.instrument;
+    savePrefs();
+    instru?.pause();
+    api.stop();
+    if (source.kind === 'library') openPlayer(app, source, onExit, mode);
+  });
   document.getElementById('verSel')?.addEventListener('change', (e) => {
     prefs.violinVersion = (e.target as HTMLSelectElement).value as typeof prefs.violinVersion;
     savePrefs();

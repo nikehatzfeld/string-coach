@@ -5,7 +5,7 @@ import { userSongs } from '../state/user-songs';
 import { BADGES, currentStreak, dailyMinutes, dueReviews, levelInfo, levelTitle } from '../game/progress';
 import { persist, progress, todayChallenge } from '../game/store';
 import { INSTRUMENT_IDS, INSTRUMENTS, type InstrumentId } from '../songs/instruments';
-import { songFor, LIBRARY, VOCAL_GENRES } from '../songs/library';
+import { isPersonal, songFor, LIBRARY, VOCAL_GENRES } from '../songs/library';
 import { STYLE_ORDER } from '../songs/alphatex';
 import type { Song } from '../songs/alphatex';
 import { prefs, savePrefs } from '../state/prefs';
@@ -162,7 +162,7 @@ export async function renderHome(app: HTMLElement, open: OpenFn, onCourse: () =>
   app.querySelector('#toChords')!.addEventListener('click', () => onChords());
   app.querySelector('#toVoice')!.addEventListener('click', () => onVoice());
   app.querySelector('#toImportLib')!.addEventListener('click', () => openLibraryImport(() => rerender()));
-  app.querySelector('#toTranscribe')!.addEventListener('click', () => openTranscriber((song) => open({ kind: 'library', song }), rerender, () => {
+  app.querySelector('#toTranscribe')!.addEventListener('click', () => openTranscriber((song) => pickInstrument(song, () => open({ kind: 'library', song })), rerender, () => {
     filters.style = 'Mes morceaux';
     filters.level = null;
     filters.search = '';
@@ -230,7 +230,9 @@ export async function renderHome(app: HTMLElement, open: OpenFn, onCourse: () =>
   });
   on(app, '[data-song]', 'click', (b) => {
     const song = ALL.find((s) => s.id === b.dataset.song)!;
-    open({ kind: 'library', song });
+    // Mes morceaux : jouables à tous les instruments, on demande avec lequel.
+    if (isPersonal(song)) pickInstrument(song, () => open({ kind: 'library', song }));
+    else open({ kind: 'library', song });
   });
   on(app, '[data-challenge]', 'click', (b) => {
     const song = LIBRARY.find((s) => s.id === b.dataset.challenge)!;
@@ -407,4 +409,34 @@ function menuActions(): string {
   ];
   const shown = mainActions();
   return items.filter(([id]) => !shown.includes(`"${id}"`)).map(([id, label, title]) => `<button id="${id}" title="${title}">${label}</button>`).join('');
+}
+
+/** Choix de l'instrument avant d'ouvrir un morceau personnel (voix, flûte, violon, guitare). */
+export function pickInstrument(song: Song, go: () => void): void {
+  const back = document.createElement('div');
+  back.className = 'modal-backdrop';
+  const order: InstrumentId[] = ['voice', 'recorder', 'violin', 'guitar'];
+  back.innerHTML = `
+    <div class="modal inst-pick" role="dialog" aria-label="Choisir l’instrument">
+      <h2>${esc(song.title)}</h2>
+      <p class="hint">Avec quel instrument veux-tu travailler ce morceau ? Tu pourras changer ensuite dans le lecteur.</p>
+      <div class="inst-grid">${order
+        .filter((id) => INSTRUMENTS[id])
+        .map((id) => `<button data-pick="${id}" class="${prefs.instrument === id ? 'primary' : ''}">${INSTRUMENTS[id].icon} ${INSTRUMENTS[id].label}</button>`)
+        .join('')}</div>
+      <div class="modal-actions"><button class="ghost" data-cancel>Annuler</button></div>
+    </div>`;
+  document.body.appendChild(back);
+  back.querySelector<HTMLButtonElement>(`[data-pick="${prefs.instrument}"]`)?.focus();
+  back.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const id = t.closest<HTMLElement>('[data-pick]')?.dataset.pick as InstrumentId | undefined;
+    if (id) {
+      prefs.instrument = id;
+      savePrefs();
+      back.remove();
+      return go();
+    }
+    if (t === back || t.closest('[data-cancel]')) back.remove();
+  });
 }
