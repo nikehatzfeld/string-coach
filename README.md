@@ -41,7 +41,7 @@ Le micro nécessite HTTPS ou `localhost`. Pour tester sur mobile : `npm run buil
 | Entraînement | Tempo +4 BPM après 3 passages propres, −2 après un passage raté ; révisions espacées (J+1, J+3, J+7, J+14, puis mensuelles) |
 | Bibliothèque | 92 morceaux courts du domaine public : 22 classiques, 10 chants de Noël, comptines, folk du monde, gospel, blues, et 38 gammes et arpèges générés automatiquement ; filtres par style et par niveau ; armures à la clé |
 | Pop | [Liste de 106 chansons faciles](docs/pop-a-importer.md) (violon et guitare) avec où trouver les fichiers à importer |
-| Transcrire | mp3/m4a/mp4 → mélodie + instru (voix retirée) + paroles (collées, .txt, .lrc horodaté ou reconnues par Whisper) ; calcul en arrière-plan (worker), annulable ; **lot** de plusieurs morceaux avec paroles appariées par nom de fichier ; jouables à tous les instruments |
+| Transcrire | mp3/m4a/mp4 → mélodie + instru (voix retirée) + paroles (collées, .txt, .lrc horodaté ou reconnues par Whisper) ; calcul en arrière-plan (worker), annulable ; **lot** de plusieurs morceaux avec paroles appariées par nom de fichier ; jouables à tous les instruments ; [script PC](docs/script-pc.md) (Demucs + Whisper) pour préparer un lot en meilleure qualité |
 | Import | Guitar Pro (.gp, .gp3-5, .gpx), MusicXML (.xml, .musicxml, .mxl), alphaTex ; stockés sur l'appareil (IndexedDB) |
 | TV / télécommande | Navigation aux flèches, Entrée, Espace = lecture, Échap/Retour = bibliothèque, N/P = note suivante/précédente |
 

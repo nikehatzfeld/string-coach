@@ -71,10 +71,37 @@ export function buildSong(res: TranscribeResult, o: BuildOptions): Song {
 
 const AUDIO = /\.(mp3|m4a|aac|wav|ogg|oga|opus|flac|webm|mp4|m4v|mov)$/i;
 const LYR = /\.(txt|lrc)$/i;
-const base = (name: string) => name.replace(/\.[^.]+$/, '').trim().toLowerCase();
 
-/** Fichiers choisis en lot → chaque audio avec son fichier de paroles de même nom (.txt / .lrc). */
-export function pairFiles<F extends { name: string }>(files: F[]): { audio: F; lyrics?: F }[] {
-  const lyr = new Map(files.filter((f) => LYR.test(f.name)).map((f) => [base(f.name), f]));
-  return files.filter((f) => AUDIO.test(f.name)).map((audio) => ({ audio, lyrics: lyr.get(base(audio.name)) }));
+export interface BulkItem<F> {
+  title: string;
+  /** Morceau complet, ou pistes séparées (voix / instru, par exemple produites par scripts/pc/prepare_songs.py). */
+  mix?: F;
+  voice?: F;
+  instru?: F;
+  lyrics?: F;
+}
+
+/**
+ * Fichiers choisis en lot → un morceau par titre : « Titre.mp3 » (complet) ou « Titre.voix.mp3 » +
+ * « Titre.instru.mp3 » (pistes séparées), avec les paroles « Titre.txt » / « Titre.lrc ».
+ * Un morceau sans voix ni morceau complet (instru seule) est ignoré.
+ */
+export function pairFiles<F extends { name: string }>(files: F[]): BulkItem<F>[] {
+  const items = new Map<string, BulkItem<F>>();
+  const get = (key: string, title: string) => items.get(key) ?? items.set(key, { title }).get(key)!;
+  for (const f of files) {
+    const stem = f.name.replace(/\.[^.]+$/, '').trim();
+    if (LYR.test(f.name)) {
+      get(stem.toLowerCase(), stem).lyrics = f;
+      continue;
+    }
+    if (!AUDIO.test(f.name)) continue;
+    const m = /^(.*)\.(voix|vocals|instru|no_vocals)$/i.exec(stem);
+    const title = m ? m[1].trim() : stem;
+    const it = get(title.toLowerCase(), title);
+    if (!m) it.mix = f;
+    else if (/^(voix|vocals)$/i.test(m[2])) it.voice = f;
+    else it.instru = f;
+  }
+  return [...items.values()].filter((x) => x.mix || x.voice);
 }

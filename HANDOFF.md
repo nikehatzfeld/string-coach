@@ -122,6 +122,7 @@ Fichier à lire en premier pour reprendre le travail depuis n'importe quel appar
 - Piège corrigé : TF.js WebGL appelle `!window` → plantage silencieux dans un worker (attente GPU sans fin) ; `globalThis.window = undefined` au début du worker + test du backend avant usage (repli processeur).
 - Whisper par tranches de 30 s (avancement visible, tranches silencieuses sautées) ; WebGPU : encodeur fp32 + décodeur q4.
 - 📦 Lot : plusieurs audios d'un coup, paroles appariées par nom de fichier (.txt ou .lrc horodaté), enregistrement au fil de l'eau (src/practice/song-builder.ts).
+- Script PC (scripts/pc, docs/script-pc.md) : Demucs + faster-whisper → Titre.voix.mp3 / Titre.instru.mp3 / Titre.lrc, importés par le lot de l app. PyAV récent casse faster-whisper : audio décodé via ffmpeg.
 - Chansons chargées (user-, lib-, midi-) jouables à tous les instruments, y compris celles déjà enregistrées (songFor).
 
 ## Décisions prises

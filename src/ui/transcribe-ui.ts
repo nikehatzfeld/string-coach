@@ -4,7 +4,7 @@ import { deleteAudio, saveAudio } from '../state/audio-store';
 import { alignLyrics, syllabifyLyrics } from '../practice/karaoke';
 import { recognizeWords, wordsToText, type AsrLang, type Word } from '../practice/lyrics-asr';
 import { cancelWorker } from '../practice/ml-client';
-import { buildSong, isLrc, lrcToTimedSyllables, pairFiles } from '../practice/song-builder';
+import { buildSong, isLrc, lrcToTimedSyllables, pairFiles, type BulkItem } from '../practice/song-builder';
 import { deleteUserSong, saveUserSong, userSongs } from '../state/user-songs';
 import { esc } from './dom';
 
@@ -34,7 +34,7 @@ export function openTranscriber(onOpen: (song: Song) => void, onChange: () => vo
       <label class="tr-row">Fichier de paroles <input id="trLyrFile" type="file" accept=".txt,.lrc,text/plain" /></label>
       <label class="tr-row"><input id="trChords" type="checkbox" checked /> Ajouter les accords (accompagnement, guitare)</label>
       <details class="tr-adv" id="trBulkBox"><summary>📦 Plusieurs morceaux d'un coup</summary>
-        <p class="hint">Sélectionne plusieurs fichiers audio et, si tu les as, leurs paroles en <strong>.txt</strong> ou <strong>.lrc</strong> portant le même nom (« Titre.mp3 » + « Titre.lrc »). Sans fichier de paroles, elles sont reconnues automatiquement (case ci-dessus). Les morceaux sont traités l'un après l'autre et enregistrés dès qu'ils sont prêts (tempo détecté, 4/4) : laisse l'onglet ouvert.</p>
+        <p class="hint">Sélectionne plusieurs fichiers audio et, si tu les as, leurs paroles en <strong>.txt</strong> ou <strong>.lrc</strong> portant le même nom (« Titre.mp3 » + « Titre.lrc »). Pistes déjà séparées (script PC) : « Titre.voix.mp3 » + « Titre.instru.mp3 » + « Titre.lrc ». Sans fichier de paroles, elles sont reconnues automatiquement (case ci-dessus). Les morceaux sont traités l'un après l'autre et enregistrés dès qu'ils sont prêts (tempo détecté, 4/4) : laisse l'onglet ouvert.</p>
         <label class="tr-row">Fichiers <input id="trBulk" type="file" multiple accept="audio/*,video/*,.txt,.lrc,text/plain" /></label>
         <ul id="trQueue" class="tr-list"></ul>
         <div class="modal-actions"><button id="trBulkGo" class="primary" disabled>📦 Tout analyser</button></div>
@@ -175,13 +175,18 @@ export function openTranscriber(onOpen: (song: Song) => void, onChange: () => vo
   });
 
   // Lot : file d'attente traitée morceau par morceau, chaque réussite enregistrée aussitôt.
-  let queue: { audio: File; lyrics?: File; state: string }[] = [];
+  let queue: (BulkItem<File> & { state: string })[] = [];
   const drawQueue = () => {
-    q('trQueue').innerHTML = queue.map((x) => `<li><span>${esc(x.audio.name)}${x.lyrics ? ` <span class="muted">+ ${esc(x.lyrics.name)}</span>` : ''}</span> <span class="muted">${esc(x.state)}</span></li>`).join('');
+    q('trQueue').innerHTML = queue
+      .map((x) => {
+        const parts = [x.mix ? '' : x.instru ? 'voix + instru' : 'voix', x.lyrics ? `paroles ${x.lyrics.name.split('.').pop()}` : ''].filter(Boolean).join(', ');
+        return `<li><span>${esc(x.title)}${parts ? ` <span class="muted">(${esc(parts)})</span>` : ''}</span> <span class="muted">${esc(x.state)}</span></li>`;
+      })
+      .join('');
   };
   q('trBulk').addEventListener('change', () => {
     const files = [...(q<HTMLInputElement>('trBulk').files ?? [])];
-    queue = pairFiles(files).map((p) => ({ ...p, state: p.lyrics ? 'en attente (paroles fournies)' : 'en attente' }));
+    queue = pairFiles(files).map((p) => ({ ...p, state: 'en attente' }));
     const orphans = files.filter((f) => LYR.test(f.name) && !queue.some((x) => x.lyrics === f)).length;
     drawQueue();
     q<HTMLButtonElement>('trBulkGo').disabled = busy || !queue.length;
@@ -195,14 +200,14 @@ export function openTranscriber(onOpen: (song: Song) => void, onChange: () => vo
     for (const [i, item] of queue.entries()) {
       if (cancelled) break;
       if (item.state.startsWith('✅')) continue;
-      const prefix = `${i + 1}/${queue.length} · ${item.audio.name} · `;
+      const prefix = `${i + 1}/${queue.length} · ${item.title} · `;
       item.state = '⏳ en cours';
       drawQueue();
       try {
         const lyrics = item.lyrics ? await item.lyrics.text() : '';
-        const out = await analyse({ mix: item.audio }, lyrics, prefix);
+        const out = await analyse({ mix: item.voice ? undefined : item.mix, voice: item.voice, instru: item.instru }, lyrics, prefix);
         const song = buildSong(out.r, {
-          title: item.audio.name.replace(/\.[^.]+$/, ''),
+          title: item.title,
           chords: q<HTMLInputElement>('trChords').checked,
           lyrics: lyrics || out.rec,
           words: out.w,

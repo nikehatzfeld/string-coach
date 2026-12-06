@@ -5,10 +5,16 @@ describe('import en lot et paroles LRC', () => {
   it('associe chaque audio à ses paroles de même nom', () => {
     const f = (name: string) => ({ name });
     const out = pairFiles([f('Titre A.mp3'), f('titre a.lrc'), f('B.m4a'), f('C.txt'), f('cover.jpg')]);
-    expect(out.map((x) => [x.audio.name, x.lyrics?.name])).toEqual([
-      ['Titre A.mp3', 'titre a.lrc'],
-      ['B.m4a', undefined],
+    expect(out.map((x) => [x.title, x.mix?.name, x.lyrics?.name])).toEqual([
+      ['Titre A', 'Titre A.mp3', 'titre a.lrc'],
+      ['B', 'B.m4a', undefined],
     ]);
+  });
+  it('regroupe les pistes séparées du script PC', () => {
+    const f = (name: string) => ({ name });
+    const [x, ...rest] = pairFiles([f('Ma chanson.voix.mp3'), f('Ma chanson.instru.mp3'), f('Ma chanson.lrc'), f('Seule.instru.mp3')]);
+    expect(rest).toEqual([]);
+    expect([x.title, x.mix, x.voice?.name, x.instru?.name, x.lyrics?.name]).toEqual(['Ma chanson', undefined, 'Ma chanson.voix.mp3', 'Ma chanson.instru.mp3', 'Ma chanson.lrc']);
   });
   it('reconnaît un fichier LRC', () => {
     expect(isLrc('[ar: X]\n[00:12.50] Bonjour')).toBe(true);
