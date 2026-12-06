@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimateTempo, notesToNotation, type TNote } from '../src/practice/transcribe';
+import { estimateTempo, notesToNotation, smoothMelody, type TNote } from '../src/practice/transcribe';
 import { barBeats, parseNotation } from '../src/songs/notation';
 
 // Au clair de la lune à 90 BPM (noires), avec un accompagnement plus grave.
@@ -21,5 +21,24 @@ describe('transcription', () => {
     for (const b of bars) expect(barBeats(b)).toBeCloseTo(4);
     const midis = bars.flat().filter((e) => e.kind === 'note').map((e) => e.midi);
     expect(midis.slice(0, 5)).toEqual([72, 72, 72, 74, 76]);
+  });
+  it('mode simplifié : grille à la croche, vibrato fondu, mesures complètes', () => {
+    // Noire Do5, puis un « tremblement » d'un demi-ton en doubles croches, puis Mi5.
+    const b = 60 / 90;
+    const wobble: TNote[] = [
+      { start: 0, dur: b, midi: 72, amp: 0.8 },
+      { start: b, dur: b / 4, midi: 73, amp: 0.8 },
+      { start: b * 1.25, dur: b / 4, midi: 72, amp: 0.8 },
+      { start: b * 1.5, dur: b / 2, midi: 72, amp: 0.8 },
+      { start: b * 2, dur: b * 2, midi: 76, amp: 0.8 },
+    ];
+    const bars = parseNotation(notesToNotation(wobble, 90, [4, 4], false, { simple: true }));
+    for (const x of bars) expect(barBeats(x)).toBeCloseTo(4);
+    const midis = bars.flat().filter((e) => e.kind === 'note').map((e) => e.midi);
+    expect(midis).toEqual([72, 76]);
+  });
+  it('smoothMelody comble les micro-silences et garde les vrais intervalles', () => {
+    const out = smoothMelody([{ s: 0, e: 4, midi: 60 }, { s: 6, e: 10, midi: 64 }, { s: 10, e: 12, midi: 65 }], 2);
+    expect(out).toEqual([{ s: 0, e: 6, midi: 60 }, { s: 6, e: 12, midi: 64 }]);
   });
 });

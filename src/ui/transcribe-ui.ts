@@ -16,7 +16,7 @@ export function openTranscriber(onOpen: (song: Song) => void, onChange: () => vo
   back.className = 'modal-backdrop';
   const list = () =>
     userSongs()
-      .map((s) => `<li><span><button class="ghost" data-open="${esc(s.id)}">▶ ${esc(s.title)}</button> <small class="muted">${s.audio ? '🎶 instru' : '🔇 sans instru'} · ${s.timedLyrics?.length ? `🎤 ${s.timedLyrics.length} syllabes` : '⚠️ sans paroles'}</small></span> <span><button class="ghost" data-lyr="${esc(s.id)}" title="Ajouter ou modifier les paroles">✏️ Paroles</button><button class="ghost" data-del="${esc(s.id)}" aria-label="Supprimer">🗑</button></span></li>`)
+      .map((s) => `<li><span><button class="ghost" data-open="${esc(s.id)}">▶ ${esc(s.title)}</button> <small class="muted">${s.audio ? '🎶 instru' : '🔇 sans instru'} · ${s.timedLyrics?.length ? `🎤 ${s.timedLyrics.length} syllabes` : '⚠️ sans paroles'}</small></span> <span><button class="ghost" data-flow="${esc(s.id)}" aria-pressed="${!!s.flow}" title="Rap / parlé : au micro, seul le rythme compte (clic pour basculer)">${s.flow ? '🎤 Rap' : '🎵 Chant'}</button><button class="ghost" data-lyr="${esc(s.id)}" title="Ajouter ou modifier les paroles">✏️ Paroles</button><button class="ghost" data-del="${esc(s.id)}" aria-label="Supprimer">🗑</button></span></li>`)
       .join('');
   back.innerHTML = `
     <div class="modal tr-modal" role="dialog" aria-label="Transcrire un enregistrement">
@@ -33,6 +33,7 @@ export function openTranscriber(onOpen: (song: Song) => void, onChange: () => vo
       <label class="tr-col">Paroles : colle-les (une ligne par vers), charge un fichier .txt / .lrc, ou laisse vide pour la reconnaissance automatique <textarea id="trLyrics" rows="5" placeholder="Les paroles apparaîtront ici…"></textarea></label>
       <label class="tr-row">Fichier de paroles <input id="trLyrFile" type="file" accept=".txt,.lrc,text/plain" /></label>
       <label class="tr-row"><input id="trChords" type="checkbox" checked /> Ajouter les accords (accompagnement, guitare)</label>
+      <label class="tr-row" title="Pour le rap ou le chant parlé : au micro, seul le placement des syllabes est jugé, pas la justesse"><input id="trFlow" type="checkbox" /> 🎤 Rap / parlé : seul le rythme compte</label>
       <details class="tr-adv" id="trBulkBox"><summary>📦 Plusieurs morceaux d'un coup</summary>
         <p class="hint">Sélectionne plusieurs fichiers audio et, si tu les as, leurs paroles en <strong>.txt</strong> ou <strong>.lrc</strong> portant le même nom (« Titre.mp3 » + « Titre.lrc »). Pistes déjà séparées (script PC) : « Titre.voix.mp3 » + « Titre.instru.mp3 » + « Titre.lrc ». Sans fichier de paroles, elles sont reconnues automatiquement (case ci-dessus). Les morceaux sont traités l'un après l'autre et enregistrés dès qu'ils sont prêts (tempo détecté, 4/4) : laisse l'onglet ouvert.</p>
         <label class="tr-row">Fichiers <input id="trBulk" type="file" multiple accept="audio/*,video/*,.txt,.lrc,text/plain" /></label>
@@ -240,6 +241,7 @@ export function openTranscriber(onOpen: (song: Song) => void, onChange: () => vo
       words,
       recognized,
       audioId: res!.instru ? saved?.audioId ?? `audio-${Date.now()}` : undefined,
+      flow: q<HTMLInputElement>('trFlow').checked,
     });
     if (saved) song.id = saved.id;
     return song;
@@ -297,7 +299,8 @@ export function openTranscriber(onOpen: (song: Song) => void, onChange: () => vo
           lyrics: lyrics || out.rec,
           words: out.w,
           recognized: out.rec,
-              audioId: out.r.instru ? `audio-${Date.now()}-${i}` : undefined,
+          audioId: out.r.instru ? `audio-${Date.now()}-${i}` : undefined,
+          flow: q<HTMLInputElement>('trFlow').checked,
         });
         if (!song.notation) throw new Error('pas de mélodie exploitable');
         await store(song, out.r.instru);
@@ -340,6 +343,16 @@ export function openTranscriber(onOpen: (song: Song) => void, onChange: () => vo
     const open = t.closest<HTMLElement>('[data-open]')?.dataset.open;
     const del = t.closest<HTMLElement>('[data-del]')?.dataset.del;
     const lyr = t.closest<HTMLElement>('[data-lyr]')?.dataset.lyr;
+    const flow = t.closest<HTMLElement>('[data-flow]')?.dataset.flow;
+    if (flow) {
+      const s = userSongs().find((x) => x.id === flow);
+      if (!s) return;
+      if (s.flow) delete s.flow;
+      else s.flow = true;
+      saveUserSong(s);
+      q('trList').innerHTML = list() || '<li class="muted">aucune</li>';
+      return;
+    }
     if (lyr) {
       const s = userSongs().find((x) => x.id === lyr);
       if (!s) return;

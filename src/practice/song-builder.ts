@@ -51,12 +51,15 @@ export interface BuildOptions {
   words?: Word[];
   recognized?: string;
   audioId?: string;
+  /** Rap / parlé : seul le rythme est jugé au micro. */
+  flow?: boolean;
 }
 
 /** Résultat d'analyse → morceau prêt à enregistrer (paroles calées, passages chantés, lien vers l'instru). */
 export function buildSong(res: TranscribeResult, o: BuildOptions): Song {
   const song = notesToSong(res.notes, o.title || 'Ma transcription', o.bpm || estimateTempo(res.notes), o.ts ?? [4, 4], o.chords ?? true, o.audioId);
   song.id = `user-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  if (o.flow) song.flow = true;
   // Chanson chargée : jouable à la voix, au violon, à la flûte et à la guitare.
   song.instruments = ['voice', 'violin', 'recorder', 'guitar'];
   // Temps de la partition = temps de l'audio − instant de la 1re note.

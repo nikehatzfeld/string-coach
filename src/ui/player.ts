@@ -77,7 +77,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     }
   }
   // Rap : le chant est jugé sur le placement (flow), pas sur la justesse.
-  const rapFlow = inst.kind === 'voice' && source.kind === 'library' && isRap(source.song.style);
+  const rapFlow = inst.kind === 'voice' && source.kind === 'library' && (isRap(source.song.style) || !!source.song.flow);
   // Rap : les vers sont dits par une vraie voix (synthèse vocale) à la place des notes « ooh ».
   const spoken = rapFlow && source.kind === 'library' ? source.song.spoken : undefined;
   const rapVoice = spoken && source.kind === 'library' && speechSupported() ? new RapVoice(spoken, source.song.tempo) : null;
