@@ -16,7 +16,7 @@ export function openTranscriber(onOpen: (song: Song) => void, onChange: () => vo
   back.className = 'modal-backdrop';
   const list = () =>
     userSongs()
-      .map((s) => `<li><button class="ghost" data-open="${esc(s.id)}">▶ ${esc(s.title)}</button> <span><button class="ghost" data-lyr="${esc(s.id)}" title="Ajouter ou modifier les paroles">✏️ Paroles</button><button class="ghost" data-del="${esc(s.id)}" aria-label="Supprimer">🗑</button></span></li>`)
+      .map((s) => `<li><span><button class="ghost" data-open="${esc(s.id)}">▶ ${esc(s.title)}</button> <small class="muted">${s.audio ? '🎶 instru' : '🔇 sans instru'} · ${s.timedLyrics?.length ? `🎤 ${s.timedLyrics.length} syllabes` : '⚠️ sans paroles'}</small></span> <span><button class="ghost" data-lyr="${esc(s.id)}" title="Ajouter ou modifier les paroles">✏️ Paroles</button><button class="ghost" data-del="${esc(s.id)}" aria-label="Supprimer">🗑</button></span></li>`)
       .join('');
   back.innerHTML = `
     <div class="modal tr-modal" role="dialog" aria-label="Transcrire un enregistrement">
@@ -94,8 +94,10 @@ export function openTranscriber(onOpen: (song: Song) => void, onChange: () => vo
       return;
     }
     const warn = await persistWarning();
-    box.className = `tr-saved${warn ? ' warn' : ''}`;
-    box.innerHTML = `<strong>✅ « ${esc(song.title)} » est enregistré dans « Mes morceaux ».</strong> Il reste disponible après un rechargement de la page.${extra ? ` ${esc(extra)}` : ''}${warn ? `<br>${esc(warn)}` : ''}
+    const n = song.timedLyrics?.length ?? 0;
+    const detail = `${song.audio ? '🎶 Instru : oui' : '🔇 Instru : non (fichier mono ou voix non séparable)'} · ${n ? `🎤 Paroles : ${n} syllabes` : '⚠️ Paroles : aucune, ajoute-les (cadre Paroles ou ✏️ Paroles)'}`;
+    box.className = `tr-saved${warn || !n ? ' warn' : ''}`;
+    box.innerHTML = `<strong>✅ « ${esc(song.title)} » est enregistré dans « Mes morceaux ».</strong> Il reste disponible après un rechargement de la page.<br>${esc(detail)}${extra ? ` ${esc(extra)}` : ''}${warn ? `<br>${esc(warn)}` : ''}
       <div class="modal-actions"><button class="primary" data-saved-open>▶ Ouvrir</button>${onShowMine ? '<button data-saved-lib>📚 Voir dans la bibliothèque</button>' : ''}</div>`;
     box.querySelector('[data-saved-open]')!.addEventListener('click', () => {
       const s = userSongs().find((x) => x.id === song.id);
@@ -197,7 +199,14 @@ export function openTranscriber(onOpen: (song: Song) => void, onChange: () => vo
         : res.mono
           ? ' Fichier mono : impossible de retirer la voix, pas d’instru.'
           : '';
-      const lyrMsg = out.asrError ? ` Paroles non reconnues (${out.asrError}) : colle-les à la main.` : words.length ? ` ${words.length} mots de paroles reconnus (relis-les et corrige si besoin).` : '';
+      const asked = q<HTMLInputElement>('trAsr').checked && !q<HTMLTextAreaElement>('trLyrics').value.trim();
+      const lyrMsg = out.asrError
+        ? ` Paroles non reconnues (${out.asrError}) : colle-les à la main.`
+        : words.length
+          ? ` ${words.length} mots de paroles reconnus (relis-les et corrige si besoin).`
+          : asked
+            ? ' Aucune parole reconnue (voix trop couverte par la musique) : colle-les dans le cadre Paroles puis « Appliquer », ou plus tard avec ✏️ Paroles.'
+            : '';
       // Enregistrement automatique : rien n'est perdu si la fenêtre est fermée ou la page rechargée.
       const song = makeSong();
       if (!song.notation) throw new Error('pas de mélodie exploitable');
@@ -294,7 +303,7 @@ export function openTranscriber(onOpen: (song: Song) => void, onChange: () => vo
         await store(song, out.r.instru);
         ok++;
         const n = song.timedLyrics?.length ?? 0;
-        item.state = `✅ ${song.tempo} BPM${n ? `, ${n} syllabes` : ''}${out.asrError ? ' (paroles non reconnues)' : ''}`;
+        item.state = `✅ ${song.tempo} BPM${n ? `, ${n} syllabes` : ', ⚠️ sans paroles'}${song.audio ? '' : ', sans instru'}${out.asrError ? ' (reconnaissance en erreur)' : ''}`;
         q('trList').innerHTML = list() || '<li class="muted">aucune</li>';
         onChange();
       } catch (e) {

@@ -217,7 +217,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   api.playerReady.on(() => {
     playBtn.disabled = false;
     stopBtn.disabled = false;
-    $('status').textContent = '';
+    $('status').textContent = instruMissing;
   });
   let firstRender = true;
   api.renderFinished.on(() => {
@@ -329,11 +329,17 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   // ---------- Instru originale (piste audio personnelle) ----------
   const songAudio = source.kind === 'library' ? source.song.audio : undefined;
   let instru: HTMLAudioElement | null = null;
+  let instruMissing = '';
   let instruUrl = '';
   if (songAudio) {
     void loadAudio(songAudio.id)
       .then((blob) => {
-        if (!blob) return;
+        if (!blob) {
+          // Partition synchronisée depuis un autre appareil, ou données du site effacées : l'instru n'est pas ici.
+          instruMissing = '🔇 Instru originale introuvable sur cet appareil (elle reste sur l’appareil où le morceau a été transcrit) : accompagnement généré à la place.';
+          $('status').textContent = instruMissing;
+          return;
+        }
         instruUrl = URL.createObjectURL(blob);
         instru = new Audio(instruUrl);
         (instru as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch = true;
@@ -612,6 +618,8 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       return lyrics.setMessage(
         '🎤 <strong>Instru seule</strong> : ce morceau n’a ni mélodie ni paroles (grille d’accords). Appuie sur ▶ Lecture et chante ou rappe librement. Pour le karaoké : ajoute les paroles et la mélodie dans le fichier d’import, ou utilise <strong>🎧 Transcrire</strong> avec ton mp3 pour avoir l’instru originale.',
       );
+    if (!text && source.kind === 'library' && source.song.id.startsWith('user-'))
+      return lyrics.setMessage('🎤 <strong>Pas de paroles</strong> pour ce morceau. Ajoute-les : <strong>🎧 Transcrire</strong> › Mes transcriptions › <strong>✏️ Paroles</strong> (colle le texte, ou un .lrc).');
     if (!text) return lyrics.setSyllables([]);
     const syl = lyricSyllables(text);
     let k = 0;
