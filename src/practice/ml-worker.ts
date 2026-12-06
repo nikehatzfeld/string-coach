@@ -119,7 +119,8 @@ async function recognize(id: number, data: Float32Array, lang: AsrLang): Promise
     const t0 = off / rate;
     for (const c of out.chunks ?? []) {
       const text = c.text.trim();
-      if (!text || !Number.isFinite(c.timestamp[0])) continue;
+      // « ... », « ♪ » : Whisper sur un passage sans voix.
+      if (!/[\p{L}\p{N}]/u.test(text) || !Number.isFinite(c.timestamp[0])) continue;
       words.push({ text, start: t0 + c.timestamp[0], end: t0 + (c.timestamp[1] ?? c.timestamp[0] + 0.3) });
     }
   }
