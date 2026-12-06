@@ -132,6 +132,32 @@ function lyricsLine(song: Song, bars: ParsedBar[]): string {
   }
   return `\\lyrics "${escape(out.join(' '))}"`;
 }
+/**
+ * Paroles horodatées → une étiquette par note : les syllabes chantées entre le début de la note et celui
+ * de la suivante (léger avance de 0,15 s). Liaisons : « _ » ; note sans syllabe : « + » (blanc).
+ */
+export function timedUnderNotes(tl: { t: number; s: string }[], names: string[], starts: number[]): string[] {
+  const out: string[] = [];
+  let k = 0;
+  const noteIdx = names.map((n, i) => (n === '_' ? -1 : i)).filter((i) => i >= 0);
+  for (let i = 0; i < names.length; i++) {
+    if (names[i] === '_') {
+      out.push('_');
+      continue;
+    }
+    const nextNote = noteIdx.find((j) => j > i);
+    const end = nextNote === undefined ? Infinity : starts[nextNote] - 0.15;
+    const syl: string[] = [];
+    while (k < tl.length && tl[k].t < end) syl.push(tl[k++].s);
+    // Plusieurs syllabes sur une note : collées (sans le tiret interne), le tiret final indique la suite du mot.
+    // « + » = espace pour alphaTab (entre deux mots sur une même note, ou note sans syllabe).
+    const clean = (x: string) => x.replace(/[\s+"\[\]]/g, '');
+    const txt = syl.map((x, j) => (j === syl.length - 1 ? clean(x) : x.endsWith('-') ? clean(x.slice(0, -1)) : `${clean(x)}+`)).join('');
+    out.push(txt || '+');
+  }
+  return out;
+}
+
 const DUR_TEX: Record<number, string> = { 1: '1', 2: '2', 4: '4', 8: '8', 16: '16' };
 
 function escape(s: string): string {
@@ -286,6 +312,10 @@ function melodicToAlphaTex(song: Song, inst: Instrument, opts: { backing?: boole
     return m;
   };
   const names: string[] = [];
+  /** Début (s) de chaque note ou liaison, dans l'ordre de `names` : sert à placer les paroles calées. */
+  const starts: number[] = [];
+  let clock = 0;
+  const spq = 60 / song.tempo;
   let last = '';
   const body = bars
     .map((bar) => {
@@ -305,7 +335,10 @@ function melodicToAlphaTex(song: Song, inst: Instrument, opts: { backing?: boole
           if (ev.dotted) effects.push('d');
           if (ev.chord) effects.push(`ch "${escape(ev.chord)}"`);
           const fx = effects.length ? `{${effects.join(' ')}}` : '';
+          const at = clock;
+          clock += (4 / ev.duration) * (ev.dotted ? 1.5 : 1) * spq;
           if (ev.kind === 'rest') return `r.${dur}${fx}`;
+          starts.push(at);
           if (ev.kind === 'tie') {
             names.push('_');
             return last ? `${last}{-}.${dur}${fx}` : `r.${dur}${fx}`;
@@ -325,8 +358,10 @@ function melodicToAlphaTex(song: Song, inst: Instrument, opts: { backing?: boole
     `\\ts (${num} ${den})`,
     ...(song.key && opts.keySignature !== false ? [`\\ks ${song.key}`] : []),
     `\\track "${inst.label}"`,
-    `\\lyrics "${escape(names.join(' '))}"`,
-    ...(lyricsOf(song) ? [lyricsLine(song, bars)] : []),
+    // Voix avec paroles calées : les paroles sous les notes, à la place du nom des notes.
+    ...(inst.id === 'voice' && song.timedLyrics?.length
+      ? [`\\lyrics "${escape(timedUnderNotes(song.timedLyrics, names, starts).join(' '))}"`]
+      : [`\\lyrics "${escape(names.join(' '))}"`, ...(lyricsOf(song) ? [lyricsLine(song, bars)] : [])]),
     `\\staff {score}`,
     `\\instrument ${inst.alphaTexInstrument}`,
   ].join('\n');
