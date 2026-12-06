@@ -920,6 +920,27 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     board.show(cur ? [cur] : [], at(1), at(2));
   }
 
+  /**
+   * Pas à pas avec instru originale : chaque note validée fait entendre le passage de l'instru
+   * correspondant (jusqu'à la note suivante, 4 s max), pour avancer dans la musique au rythme de l'élève.
+   */
+  let stepStop: ReturnType<typeof setTimeout> | undefined;
+  function stepInstru(index: number) {
+    const a = instru;
+    const beat = beatsByTarget[index];
+    if (!a || !beat || instruBlocked || !prefs.backing) return;
+    const next = beatsByTarget[index + 1];
+    const from = beat.absolutePlaybackStart;
+    const to = next ? next.absolutePlaybackStart : from + beat.playbackDuration;
+    const rate = Math.max(0.5, Math.min(2, (Number(bpmInput.value) || originalBpm) / originalBpm));
+    const secs = Math.min(4, ((to - from) / 960) * (60 / (source.kind === 'library' ? source.song.tempo : 120)) / rate);
+    clearTimeout(stepStop);
+    a.playbackRate = rate;
+    a.currentTime = Math.max(0, instruTime(from));
+    void a.play().catch(() => {});
+    stepStop = setTimeout(() => a.pause(), secs * 1000);
+  }
+
   function setVerdict(text: string, cls: string) {
     const el = $('verdict');
     el.textContent = text;
@@ -965,6 +986,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
         hadError = false;
         setVerdict(j === 'perfect' ? '✔ Parfait !' : '✔ Juste', 'ok');
         pulse($('tNote'));
+        stepInstru(u.index);
         showTarget();
         break;
       }
