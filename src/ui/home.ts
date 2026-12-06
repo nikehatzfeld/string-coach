@@ -162,7 +162,14 @@ export async function renderHome(app: HTMLElement, open: OpenFn, onCourse: () =>
   app.querySelector('#toChords')!.addEventListener('click', () => onChords());
   app.querySelector('#toVoice')!.addEventListener('click', () => onVoice());
   app.querySelector('#toImportLib')!.addEventListener('click', () => openLibraryImport(() => rerender()));
-  app.querySelector('#toTranscribe')!.addEventListener('click', () => openTranscriber((song) => open({ kind: 'library', song }), rerender));
+  app.querySelector('#toTranscribe')!.addEventListener('click', () => openTranscriber((song) => open({ kind: 'library', song }), rerender, () => {
+    filters.style = 'Mes morceaux';
+    filters.level = null;
+    filters.search = '';
+    filters.full = false;
+    filters.famous = false;
+    rerender();
+  }));
   app.querySelector('#toMicTest')!.addEventListener('click', () => openMicTest());
   app.querySelector('#toExercises')!.addEventListener('click', onExercises);
   app.querySelector('#toCourse')!.addEventListener('click', onCourse);
