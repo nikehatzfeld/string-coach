@@ -25,6 +25,7 @@ import { academy } from '../academy/store';
 import { globalLevel } from '../academy/coach';
 import { RapVoice, speechSupported, voicesFor } from '../audio/rap-voice';
 import { loadAudio } from '../state/audio-store';
+import { inTodo, toggleTodo } from '../state/todo';
 import { SingJudge } from '../game/sing';
 import { SingLane } from '../game/sing-lane';
 import { LyricsStrip } from './lyrics-strip';
@@ -119,6 +120,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       <select id="section" aria-label="Partie à travailler" hidden></select>
       <span id="rangeBox" class="range-box" hidden>mes. <input id="rFrom" type="number" min="1" inputmode="numeric" aria-label="Première mesure" /> à <input id="rTo" type="number" min="1" inputmode="numeric" aria-label="Dernière mesure" /> <button id="rOk" class="primary" title="Travailler ces mesures en boucle">🔁</button></span>
  ${inst.id === 'guitar' && source.kind === 'library' && chartFromSong(source.song) ? '<button id="chordsBtn" title="Jouer les accords du morceau (grattage, capo, micro)">🎸 Accords</button>' : ''}
+      ${source.kind === 'library' ? `<button id="todoBtn" class="more" aria-pressed="${inTodo(source.song.id)}" title="Ajouter au registre « À faire » de l’accueil">📋 À faire</button>` : ''}
       <button id="voiceBtn" class="more" aria-pressed="false" title="Commandes vocales (mains libres)">🗣 Voix</button>
       <button id="moreBtn" class="ghost more-btn" aria-expanded="false" aria-label="Plus de réglages">⚙</button>
       <button id="loop" class="only-live more" aria-pressed="false">Boucle</button>
@@ -411,6 +413,12 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     }
   };
   api.playerPositionChanged.on((e) => syncInstru(e.currentTick, api.playerState === 1));
+  document.getElementById('todoBtn')?.addEventListener('click', (e) => {
+    if (source.kind !== 'library') return;
+    const on = toggleTodo(source.song);
+    (e.currentTarget as HTMLElement).setAttribute('aria-pressed', String(on));
+    toast(on ? '📋 Ajouté au registre « À faire »' : 'Retiré du registre « À faire »');
+  });
   document.getElementById('instSel')?.addEventListener('change', (e) => {
     prefs.instrument = (e.target as HTMLSelectElement).value as typeof prefs.instrument;
     savePrefs();

@@ -1,0 +1,94 @@
+/**
+ * Registre « À faire » : morceaux à travailler, avec période prévue, thème technique et état.
+ * Un morceau est soit dans la bibliothèque (songId), soit à importer (match : mot-clé cherché dans
+ * les titres des fichiers importés et de Mes morceaux, pour les œuvres sous droits).
+ */
+export type TodoStatus = 'todo' | 'doing' | 'done';
+export type TodoGroup = 'plan' | 'option' | 'idea';
+
+export interface TodoItem {
+  id: string;
+  title: string;
+  /** Période prévue (« Janv.–févr. 2027 »). */
+  when?: string;
+  /** Ce que le morceau apprend. */
+  theme?: string;
+  /** Commentaire (difficulté, conseil, source de la partition). */
+  note?: string;
+  songId?: string;
+  match?: string;
+  group: TodoGroup;
+  status: TodoStatus;
+}
+
+const KEY = 'string-coach:todo';
+const VERSION_KEY = 'string-coach:todo-seed';
+const SEED_VERSION = 1;
+
+export const TODO_SEED: Omit<TodoItem, 'status'>[] = [
+  { id: 'gavotte-martini', group: 'plan', when: 'Janv.–févr. 2027', title: 'Gavotte · G. B. Martini', songId: 'pd-gavotte-g-b-martini', theme: 'Archet léger et rebondi, ornements, style', note: '1re position uniquement, aucune double croche. Environ 3 pages.' },
+  { id: 'red-apple-rag', group: 'plan', when: 'Mars–avril 2027', title: 'Red Apple Rag · traditionnel', songId: 'pd-red-apple-rag-traditionnel', theme: 'Endurance, changements de corde rapides, swing', note: 'Croches continues à 120 et arpèges en saut de corde : costaud. Mais 1re position seule, et ~16 mesures à apprendre (parties A et B répétées). Commence à 70–80.' },
+  { id: 'danse-napolitaine', group: 'plan', when: 'Mai–juin 2027', title: 'Danse napolitaine · Tchaïkovski', songId: 'pd-danse-napolitaine-p-i-tchaikovsky', theme: 'Staccato, caractère, tenir l’accélération', note: '1re position uniquement (Fa4 à Sol5).' },
+  { id: 'ave-maria', group: 'plan', when: 'Juil.–août 2027', title: 'Ave Maria · Bach-Gounod', songId: 'pd-ave-maria-meditation-on-the-first-prelude-in-c-by-j-s-bach-c', theme: 'Son, vibrato, démanchés expressifs, nuances', note: '1re à 3e position. 2 Mi aigus au-delà : choisis la version « Jusqu’en 3e position » dans le lecteur.' },
+  { id: 'canon-complet', group: 'plan', when: 'Sept.–oct. 2027', title: 'Canon complet (3 violons) · Pachelbel', songId: 'pd-canon-per-3-violini-e-basso-j-pachelbel', theme: 'Endurance, régularité, démanchés dans les traits', note: '6e morceau proposé (remplaçable par une option ci-dessous). 1re à 3e position.' },
+  { id: 'libertango', group: 'plan', when: 'Nov.–déc. 2027', title: 'Libertango · Piazzolla', match: 'libertango', theme: 'Rythme tango 3-3-2, accents, archet mordant', note: 'Œuvre sous droits : achète un arrangement violon (1re–3e position) en MusicXML (.mxl) puis importe-le (📁 Mes fichiers ou 🔒 Mon coffre).' },
+  { id: 'por-una-cabeza', group: 'option', title: 'Por una cabeza · Gardel', match: 'cabeza', theme: 'Tango élégant, rubato, glissés', note: 'Partition à importer (droits encore actifs dans certains pays).' },
+  { id: 'pirates', group: 'option', title: 'Pirates des Caraïbes (He’s a Pirate)', match: 'pirate', theme: 'Énergie en 6/8, détaché fort', note: 'Œuvre sous droits : arrangement facile à acheter puis importer.' },
+  { id: 'palladio', group: 'option', title: 'Palladio · K. Jenkins', match: 'palladio', theme: 'Précision rythmique, cordes croisées', note: 'Œuvre sous droits : arrangement à acheter puis importer.' },
+  { id: 'air-bach', group: 'idea', title: 'Air (sur la corde de sol) · Bach', songId: 'pd-air-on-the-g-string-j-s-bach', theme: 'Archet long, vibrato, phrasé', note: '1re position (un Do6 en extension).' },
+  { id: 'largo-hiver', group: 'idea', title: 'L’Hiver, II. Largo · Vivaldi', songId: 'vivaldi-winter-ii', theme: 'Chanter au-dessus de l’accompagnement', note: '1re à 3e position, court : à coupler avec le Largo du Printemps.' },
+  { id: 'largo-printemps', group: 'idea', title: 'Le Printemps, II. Largo · Vivaldi', songId: 'vivaldi-spring-ii', theme: 'Son, notes longues', note: 'Très lent, 1re à 3e position.' },
+  { id: 'rieding', group: 'idea', title: 'Concerto en si mineur · O. Rieding', songId: 'pd-concerto-in-b-minor-o-rieding', theme: 'Doubles cordes, son de concert', note: '1re position, plein de doubles cordes.' },
+  { id: 'canon-simple', group: 'idea', title: 'Canon (version simple) · Pachelbel', songId: 'pd-canon-in-d-j-pachelbel', theme: 'Justesse en ré majeur, régularité', note: '1re position uniquement.' },
+];
+
+function read(): TodoItem[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) ?? 'null');
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
+function write(all: TodoItem[]): void {
+  localStorage.setItem(KEY, JSON.stringify(all));
+}
+
+/** Registre, complété une fois par la sélection 2027 (sans écraser ce que l'utilisateur a changé). */
+export function todoList(): TodoItem[] {
+  let all = read();
+  if (Number(localStorage.getItem(VERSION_KEY)) < SEED_VERSION) {
+    const have = new Set(all.map((x) => x.id));
+    all = [...all, ...TODO_SEED.filter((s) => !have.has(s.id)).map((s) => ({ ...s, status: 'todo' as const }))];
+    write(all);
+    localStorage.setItem(VERSION_KEY, String(SEED_VERSION));
+  }
+  return all;
+}
+
+export function setTodoStatus(id: string, status: TodoStatus): void {
+  write(todoList().map((x) => (x.id === id ? { ...x, status } : x)));
+}
+
+export function removeTodo(id: string): void {
+  write(todoList().filter((x) => x.id !== id));
+}
+
+export function inTodo(songId: string): boolean {
+  return todoList().some((x) => x.songId === songId);
+}
+
+/** Ajoute (ou retire) un morceau de la bibliothèque au registre. */
+export function toggleTodo(song: { id: string; title: string; composer?: string }): boolean {
+  const all = todoList();
+  if (all.some((x) => x.songId === song.id)) {
+    write(all.filter((x) => x.songId !== song.id));
+    return false;
+  }
+  write([...all, { id: `song-${song.id}`, title: song.composer ? `${song.title} · ${song.composer}` : song.title, songId: song.id, group: 'idea', status: 'todo' }]);
+  return true;
+}
+
+export const NEXT_STATUS: Record<TodoStatus, TodoStatus> = { todo: 'doing', doing: 'done', done: 'todo' };
+export const STATUS_LABEL: Record<TodoStatus, string> = { todo: '⬜ À faire', doing: '🟡 En cours', done: '✅ Fait' };
