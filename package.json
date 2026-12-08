@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "vault": "tsx scripts/vault.ts"
+    "vault": "tsx scripts/vault.ts",
+    "check-library": "tsx scripts/check-library.ts"
   },
   "dependencies": {
     "@coderline/alphatab": "1.9.0",

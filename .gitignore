@@ -12,3 +12,6 @@ vault-src/
 *.gpx
 *.mxl
 *.musicxml
+
+# Morceaux et lots perso (sous droits, usage privé) préparés par l'agent : jamais committés
+perso/
