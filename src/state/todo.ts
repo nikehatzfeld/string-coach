@@ -4,7 +4,7 @@
  * les titres des fichiers importés et de Mes morceaux, pour les œuvres sous droits).
  */
 export type TodoStatus = 'todo' | 'doing' | 'done';
-export type TodoGroup = 'plan' | 'option' | 'idea';
+export type TodoGroup = 'plan' | 'option' | 'rhythm' | 'lyric' | 'idea';
 
 export interface TodoItem {
   id: string;
@@ -23,7 +23,7 @@ export interface TodoItem {
 
 const KEY = 'string-coach:todo';
 const VERSION_KEY = 'string-coach:todo-seed';
-const SEED_VERSION = 1;
+const SEED_VERSION = 2;
 
 export const TODO_SEED: Omit<TodoItem, 'status'>[] = [
   { id: 'gavotte-martini', group: 'plan', when: 'Janv.–févr. 2027', title: 'Gavotte · G. B. Martini', songId: 'pd-gavotte-g-b-martini', theme: 'Archet léger et rebondi, ornements, style', note: '1re position uniquement, aucune double croche. Environ 3 pages.' },
@@ -35,6 +35,18 @@ export const TODO_SEED: Omit<TodoItem, 'status'>[] = [
   { id: 'por-una-cabeza', group: 'option', title: 'Por una cabeza · Gardel', match: 'cabeza', theme: 'Tango élégant, rubato, glissés', note: 'Partition à importer (droits encore actifs dans certains pays).' },
   { id: 'pirates', group: 'option', title: 'Pirates des Caraïbes (He’s a Pirate)', match: 'pirate', theme: 'Énergie en 6/8, détaché fort', note: 'Œuvre sous droits : arrangement facile à acheter puis importer.' },
   { id: 'palladio', group: 'option', title: 'Palladio · K. Jenkins', match: 'palladio', theme: 'Précision rythmique, cordes croisées', note: 'Œuvre sous droits : arrangement à acheter puis importer.' },
+  // Libres de droits, dans la bibliothèque, vérifiés : 3e position max (ou version « Jusqu'en 3e position »).
+  { id: 'soldiers-joy', group: 'rhythm', title: 'Soldier’s Joy · traditionnel', songId: 'pd-soldier-s-joy-traditionnel', theme: 'Fiddle américain : drive, coups d’archet courts', note: '1re position, court (~1 page) : parfait en échauffement ou en bis avec Red Apple Rag.' },
+  { id: 'greensleeves-division', group: 'rhythm', title: 'Greensleeves avec variations · traditionnel', songId: 'pd-27-greensleeves-to-a-ground-with-division-traditionnel', theme: 'Variations de plus en plus vives sur un thème célèbre', note: '1re position seule (Do4 à La♯5), croches au plus, mais long (~6 pages) : un grand projet possible.' },
+  { id: 'sousa-fairest', group: 'rhythm', title: 'The Fairest of the Fair (marche) · J. P. Sousa', songId: 'pd-the-fairest-of-the-fair-j-p-sousa', theme: 'Marche américaine : rythme pointé, énergie', note: 'Sol3 à Do6 (1re position + extension). Environ 3 pages.' },
+  { id: 'halling', group: 'rhythm', title: 'Halling (danse norvégienne) · traditionnel', songId: 'pd-no1-halling-traditionnel', theme: 'Danse bondissante, accents, doubles croches', note: '1re position. Court : à enchaîner avec la Nöring.' },
+  { id: 'gigue-pachelbel', group: 'rhythm', title: 'Gigue · Pachelbel', songId: 'pd-gigue-j-pachelbel', theme: 'Rythme ternaire vif, légèreté d’archet', note: '1re à 3e position (Mi4 à Ré6), court. Suite naturelle du Canon.' },
+  { id: 'marche-nuptiale', group: 'lyric', title: 'Marche nuptiale · Mendelssohn', songId: 'film-marche-nuptiale', theme: 'Éclat, son de fanfare, accords', note: 'Effet garanti. Quelques Mi aigus : version « Jusqu’en 3e position » dans le lecteur. Long (~4 pages).' },
+  { id: 'corelli-noel', group: 'lyric', title: 'Concerto de Noël · Corelli', songId: 'pd-concerto-grosso-op-6-no-8-christmas-concerto-a-corelli', theme: 'Baroque majestueux, son d’ensemble', note: '1re à 3e position (Ré♯4 à Ré6), croches au plus. Environ 2,5 pages.' },
+  { id: 'eccles-sonate', group: 'lyric', title: 'Sonate en sol mineur · H. Eccles', songId: 'pd-sonata-in-g-minor-h-eccles', theme: 'Grand style dramatique, son plein', note: '1re position seule (Sol3 à La♯5). Pièce d’audition très appréciée.' },
+  { id: 'handel-hwv370', group: 'lyric', title: 'Sonate en fa majeur HWV 370 · Haendel', songId: 'pd-sonata-for-violin-and-piano-hwv-370-g-f-handel', theme: 'Élégance baroque, traits en doubles croches', note: '1re position seule. Mouvements vifs : à travailler lentement d’abord.' },
+  { id: 'don-giovanni', group: 'lyric', title: 'Sérénade « Deh vieni alla finestra » · Mozart', songId: 'pd-canzonetta-deh-vieni-alla-finestra-from-don-giovanni-w-a-moz', theme: 'Air d’opéra charmeur, phrasé chanté', note: '1re à 3e position (Do♯4 à Ré6).' },
+  { id: 'siciliano', group: 'lyric', title: 'Sicilienne · Bach', songId: 'pd-siciliano-j-s-bach', theme: 'Rythme berceur pointé, son doux, vibrato', note: '1re à 3e position (Ré4 à Ré6), lent.' },
   { id: 'air-bach', group: 'idea', title: 'Air (sur la corde de sol) · Bach', songId: 'pd-air-on-the-g-string-j-s-bach', theme: 'Archet long, vibrato, phrasé', note: '1re position (un Do6 en extension).' },
   { id: 'largo-hiver', group: 'idea', title: 'L’Hiver, II. Largo · Vivaldi', songId: 'vivaldi-winter-ii', theme: 'Chanter au-dessus de l’accompagnement', note: '1re à 3e position, court : à coupler avec le Largo du Printemps.' },
   { id: 'largo-printemps', group: 'idea', title: 'Le Printemps, II. Largo · Vivaldi', songId: 'vivaldi-spring-ii', theme: 'Son, notes longues', note: 'Très lent, 1re à 3e position.' },

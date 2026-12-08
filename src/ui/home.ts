@@ -484,6 +484,8 @@ function todoTarget(it: TodoItem, imports: Imported[]): { kind: 'library'; song:
 const TODO_GROUPS: [TodoItem['group'], string][] = [
   ['plan', '🗓 Programme 2027 · 2 mois par morceau'],
   ['option', '🔀 Options pour le 6e morceau'],
+  ['rhythm', '🥁 Rythmés · libres de droits'],
+  ['lyric', '🎻 Célèbres & lyriques · libres de droits'],
   ['idea', '💡 Idées / plus tard'],
 ];
 
