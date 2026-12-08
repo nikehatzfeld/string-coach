@@ -833,3 +833,16 @@ details[open].badges-strip > summary h2::after, details[open].files-box > summar
 .inst-voice .ly-now { font-size: 2.2rem; }
 .inst-voice .ly-next { font-size: 1.2rem; }
 .inst-voice .lyrics-strip { padding: 0.6rem 1rem; }
+
+.todo-box { margin: 1rem 0; }
+.todo-box h3 { margin: 0.8rem 0 0.3rem; font-size: 1rem; }
+.todo-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.4rem; }
+.todo-row { display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 0.7rem; border: 1px solid var(--border); border-radius: 10px; background: rgba(255, 255, 255, 0.03); }
+.todo-row.done { opacity: 0.6; }
+.todo-row.doing { border-color: var(--accent); }
+.todo-main { flex: 1; display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
+.todo-when { color: var(--accent); font-size: 0.85rem; }
+.todo-theme { font-size: 0.85rem; }
+.todo-note { font-size: 0.8rem; color: var(--muted); }
+.todo-status { white-space: nowrap; font-size: 0.85rem; }
+@media (max-width: 640px) { .todo-row { flex-wrap: wrap; } .todo-main { flex-basis: 100%; order: -1; } }

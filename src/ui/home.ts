@@ -2,6 +2,7 @@ import { openMicTest } from './mic-test';
 import { openTranscriber } from './transcribe-ui';
 import { openLibraryImport } from './import-library';
 import { userSongs } from '../state/user-songs';
+import { NEXT_STATUS, removeTodo, setTodoStatus, STATUS_LABEL, todoList, type TodoItem } from '../state/todo';
 import { BADGES, currentStreak, dailyMinutes, dueReviews, levelInfo, levelTitle } from '../game/progress';
 import { persist, progress, todayChallenge } from '../game/store';
 import { INSTRUMENT_IDS, INSTRUMENTS, type InstrumentId } from '../songs/instruments';
@@ -112,6 +113,7 @@ export async function renderHome(app: HTMLElement, open: OpenFn, onCourse: () =>
         </div>
       </details>
 
+      ${todoHtml(imports)}
       ${reviews.length ? `<section><h2>🔁 À réviser aujourd'hui <span class="muted">révisions espacées : J+1, J+3, J+7, J+14, puis tous les mois</span></h2><div class="grid">${reviews.map((s) => songCard(s)).join('')}</div></section>` : ''}
       ${recent.length ? `<section><h2>Reprendre</h2><div class="grid">${recent.map((s) => songCard(s)).join('')}</div></section>` : ''}
 
@@ -233,6 +235,28 @@ export async function renderHome(app: HTMLElement, open: OpenFn, onCourse: () =>
     // Mes morceaux : jouables à tous les instruments, on demande avec lequel.
     if (isPersonal(song)) pickInstrument(song, () => open({ kind: 'library', song }));
     else open({ kind: 'library', song });
+  });
+  // Registre « À faire »
+  on(app, '[data-todo-status]', 'click', (b) => {
+    const it = todoList().find((x) => x.id === b.dataset.todoStatus);
+    if (it) setTodoStatus(it.id, NEXT_STATUS[it.status]);
+    rerender();
+  });
+  on(app, '[data-todo-del]', 'click', (b) => {
+    const it = todoList().find((x) => x.id === b.dataset.todoDel);
+    if (it && confirm(`Retirer « ${it.title} » du registre ?`)) removeTodo(it.id);
+    rerender();
+  });
+  on(app, '[data-todo-open]', 'click', (b) => {
+    const it = todoList().find((x) => x.id === b.dataset.todoOpen);
+    if (!it) return;
+    const t = todoTarget(it, imports);
+    if (!t) return void app.querySelector<HTMLInputElement>('#file')?.click();
+    // Registre de violon : on ouvre au violon.
+    prefs.instrument = 'violin';
+    savePrefs();
+    if (t.kind === 'library') open({ kind: 'library', song: t.song });
+    else open({ kind: 'file', id: t.imp.id, name: t.imp.name, data: t.imp.data, origin: 'import' });
   });
   on(app, '[data-challenge]', 'click', (b) => {
     const song = LIBRARY.find((s) => s.id === b.dataset.challenge)!;
@@ -439,4 +463,54 @@ export function pickInstrument(song: Song, go: () => void): void {
     }
     if (t === back || t.closest('[data-cancel]')) back.remove();
   });
+}
+
+type Imported = Awaited<ReturnType<typeof listImports>>[number];
+
+/** Morceau à ouvrir pour une entrée du registre : bibliothèque, Mes morceaux ou fichier importé (par mot-clé). */
+function todoTarget(it: TodoItem, imports: Imported[]): { kind: 'library'; song: Song } | { kind: 'file'; imp: Imported } | null {
+  if (it.songId) {
+    const song = [...userSongs(), ...LIBRARY].find((s) => s.id === it.songId);
+    return song ? { kind: 'library', song } : null;
+  }
+  if (!it.match) return null;
+  const re = new RegExp(it.match, 'i');
+  const mine = userSongs().find((s) => re.test(s.title));
+  if (mine) return { kind: 'library', song: mine };
+  const imp = imports.find((i) => re.test(i.name));
+  return imp ? { kind: 'file', imp } : null;
+}
+
+const TODO_GROUPS: [TodoItem['group'], string][] = [
+  ['plan', '🗓 Programme 2027 · 2 mois par morceau'],
+  ['option', '🔀 Options pour le 6e morceau'],
+  ['rhythm', '🥁 Rythmés · libres de droits'],
+  ['lyric', '🎻 Célèbres & lyriques · libres de droits'],
+  ['idea', '💡 Idées / plus tard'],
+];
+
+function todoHtml(imports: Imported[]): string {
+  const all = todoList();
+  if (!all.length) return '';
+  const done = all.filter((x) => x.group === 'plan' && x.status === 'done').length;
+  const plan = all.filter((x) => x.group === 'plan').length;
+  const row = (it: TodoItem) => {
+    const t = todoTarget(it, imports);
+    return `<li class="todo-row ${it.status}">
+      <button class="todo-status" data-todo-status="${esc(it.id)}" title="Changer l’état">${STATUS_LABEL[it.status]}</button>
+      <div class="todo-main">
+        <strong>${esc(it.title)}</strong>${it.when ? ` <span class="todo-when">${esc(it.when)}</span>` : ''}
+        ${it.theme ? `<span class="todo-theme">🎯 ${esc(it.theme)}</span>` : ''}
+        ${it.note ? `<span class="todo-note">${esc(it.note)}</span>` : ''}
+      </div>
+      <button class="${t ? 'primary' : ''}" data-todo-open="${esc(it.id)}" title="${t ? 'Ouvrir au violon' : 'Importer la partition (MusicXML, Guitar Pro) : son nom doit contenir « ' + esc(it.match ?? '') + ' »'}">${t ? '▶ Travailler' : '📥 Importer'}</button>
+      <button class="ghost todo-del" data-todo-del="${esc(it.id)}" aria-label="Retirer ${esc(it.title)}">✕</button>
+    </li>`;
+  };
+  return `<details class="todo-box" open><summary><h2>📋 À faire <span class="muted">${done} / ${plan} morceaux du programme terminés</span></h2></summary>
+    ${TODO_GROUPS.map(([g, label]) => {
+      const items = all.filter((x) => x.group === g);
+      return items.length ? `<h3>${label}</h3><ul class="todo-list">${items.map(row).join('')}</ul>` : '';
+    }).join('')}
+  </details>`;
 }
