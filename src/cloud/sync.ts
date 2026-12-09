@@ -6,6 +6,7 @@ import { prefs, savePrefs } from '../state/prefs';
 import { cloudEnabled, SUPABASE_ANON_KEY, SUPABASE_URL } from './config';
 import { mergeProgress, type CloudData } from './merge';
 import { deletedUserSongs, mergeUserSongs, replaceUserSongs, userSongs } from '../state/user-songs';
+import { deletedTodos, mergeTodos, replaceTodos, todoList } from '../state/todo';
 
 /**
  * Comptes et synchronisation (Supabase) : connexion par lien email, une ligne « profiles » par compte
@@ -102,6 +103,10 @@ async function pull(): Promise<void> {
     const deleted = [...new Set([...deletedUserSongs(), ...(remote.deletedSongs ?? [])])];
     replaceUserSongs(mergeUserSongs(userSongs(), remote.songs ?? [], deleted), deleted);
   }
+  if (remote?.todo || remote?.deletedTodo) {
+    const deleted = [...new Set([...deletedTodos(), ...(remote.deletedTodo ?? [])])];
+    replaceTodos(mergeTodos(todoList(), remote.todo ?? [], deleted), deleted);
+  }
   if (remote?.profiles) {
     // Profils : union (les noms de cet appareil gardent la main).
     const local = profiles();
@@ -136,7 +141,7 @@ async function push(): Promise<void> {
   const of = (id: string): Progress => (id === active ? progress : (loadProgressOf(id) ?? emptyProgress()));
   const list = profiles();
   const others = Object.fromEntries(list.filter((p) => p.id !== 'main').map((p) => [p.id, of(p.id)]));
-  const payload: CloudData = { progress: of('main'), others, profiles: list, bpmBySong: prefs.bpmBySong, updatedAt: Date.now(), songs: userSongs(), deletedSongs: deletedUserSongs() };
+  const payload: CloudData = { progress: of('main'), others, profiles: list, bpmBySong: prefs.bpmBySong, updatedAt: Date.now(), songs: userSongs(), deletedSongs: deletedUserSongs(), todo: todoList(), deletedTodo: deletedTodos() };
   const { error } = await c.from('profiles').upsert({ user_id: user.id, data: payload, updated_at: new Date().toISOString() });
   set(error ? { state: 'error', message: error.message } : { state: 'synced', message: undefined });
 }

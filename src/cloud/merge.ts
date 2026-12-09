@@ -9,6 +9,9 @@ export interface CloudData {
   /** Morceaux personnels (sans les instrus audio, qui restent sur l'appareil). */
   songs?: import('../state/user-songs').UserSong[];
   deletedSongs?: string[];
+  /** Registre « À faire ». */
+  todo?: import('../state/todo').TodoItem[];
+  deletedTodo?: string[];
   /** Profils de la famille et progression de chacun (le profil principal est dans `progress`). */
   profiles?: import('../state/profiles').Profile[];
   others?: Record<string, Progress>;

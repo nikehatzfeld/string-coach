@@ -19,10 +19,13 @@ export interface TodoItem {
   match?: string;
   group: TodoGroup;
   status: TodoStatus;
+  /** Dernière modification (ms) : la plus récente gagne à la synchronisation entre appareils. */
+  updatedAt?: number;
 }
 
 const KEY = 'string-coach:todo';
 const VERSION_KEY = 'string-coach:todo-seed';
+const DELETED_KEY = 'string-coach:todo-deleted';
 const SEED_VERSION = 2;
 
 export const TODO_SEED: Omit<TodoItem, 'status'>[] = [
@@ -63,28 +66,65 @@ function read(): TodoItem[] {
   }
 }
 
-function write(all: TodoItem[]): void {
+/** Entrées retirées (pour ne pas les faire revenir depuis un autre appareil). */
+export function deletedTodos(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(DELETED_KEY) ?? 'null');
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
+function write(all: TodoItem[], deleted = deletedTodos()): void {
   localStorage.setItem(KEY, JSON.stringify(all));
+  localStorage.setItem(DELETED_KEY, JSON.stringify(deleted.slice(-500)));
+  dispatchEvent(new Event('todo-changed'));
+}
+
+/** Entrée d'avant la synchronisation (sans date) : un état changé compte comme une modification. */
+const stamp = (x: TodoItem) => x.updatedAt ?? (x.status !== 'todo' ? 1 : 0);
+
+/** Fusion appareil + compte : union par id, version la plus récente, retraits respectés, ordre local d'abord. */
+export function mergeTodos(local: TodoItem[], remote: TodoItem[], deleted: string[]): TodoItem[] {
+  const gone = new Set(deleted);
+  const by = new Map<string, TodoItem>();
+  for (const x of [...local, ...remote]) {
+    if (gone.has(x.id)) continue;
+    const cur = by.get(x.id);
+    if (!cur || stamp(x) > stamp(cur)) by.set(x.id, x);
+  }
+  return [...by.values()];
+}
+
+/** Remplace le registre local par le résultat d'une fusion (sans redéclencher de synchronisation). */
+export function replaceTodos(all: TodoItem[], deleted: string[]): void {
+  localStorage.setItem(KEY, JSON.stringify(all));
+  localStorage.setItem(DELETED_KEY, JSON.stringify(deleted.slice(-500)));
 }
 
 /** Registre, complété une fois par la sélection 2027 (sans écraser ce que l'utilisateur a changé). */
 export function todoList(): TodoItem[] {
   let all = read();
   if (Number(localStorage.getItem(VERSION_KEY)) < SEED_VERSION) {
-    const have = new Set(all.map((x) => x.id));
-    all = [...all, ...TODO_SEED.filter((s) => !have.has(s.id)).map((s) => ({ ...s, status: 'todo' as const }))];
-    write(all);
+    const have = new Set([...all.map((x) => x.id), ...deletedTodos()]);
+    // Entrées de départ datées de 0 : une modification venue d'un autre appareil l'emporte toujours.
+    all = [...all, ...TODO_SEED.filter((s) => !have.has(s.id)).map((s) => ({ ...s, status: 'todo' as const, updatedAt: 0 }))];
+    replaceTodos(all, deletedTodos());
     localStorage.setItem(VERSION_KEY, String(SEED_VERSION));
   }
   return all;
 }
 
 export function setTodoStatus(id: string, status: TodoStatus): void {
-  write(todoList().map((x) => (x.id === id ? { ...x, status } : x)));
+  write(todoList().map((x) => (x.id === id ? { ...x, status, updatedAt: Date.now() } : x)));
 }
 
 export function removeTodo(id: string): void {
-  write(todoList().filter((x) => x.id !== id));
+  write(
+    todoList().filter((x) => x.id !== id),
+    [...deletedTodos().filter((d) => d !== id), id],
+  );
 }
 
 export function inTodo(songId: string): boolean {
@@ -94,11 +134,19 @@ export function inTodo(songId: string): boolean {
 /** Ajoute (ou retire) un morceau de la bibliothèque au registre. */
 export function toggleTodo(song: { id: string; title: string; composer?: string }): boolean {
   const all = todoList();
-  if (all.some((x) => x.songId === song.id)) {
-    write(all.filter((x) => x.songId !== song.id));
+  const cur = all.find((x) => x.songId === song.id);
+  if (cur) {
+    write(
+      all.filter((x) => x.songId !== song.id),
+      [...deletedTodos().filter((d) => d !== cur.id), cur.id],
+    );
     return false;
   }
-  write([...all, { id: `song-${song.id}`, title: song.composer ? `${song.title} · ${song.composer}` : song.title, songId: song.id, group: 'idea', status: 'todo' }]);
+  const id = `song-${song.id}`;
+  write(
+    [...all, { id, title: song.composer ? `${song.title} · ${song.composer}` : song.title, songId: song.id, group: 'idea', status: 'todo', updatedAt: Date.now() }],
+    deletedTodos().filter((d) => d !== id),
+  );
   return true;
 }
 
