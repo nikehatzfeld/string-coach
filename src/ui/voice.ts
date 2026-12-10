@@ -45,7 +45,8 @@ const RULES: [RegExp, VoiceAction][] = [
   [/\b(morceau entier|tout le morceau)\b/, 'whole'],
   [/\b(plus vite|accelere|accelerer|plus rapide)\b/, 'faster'],
   [/\b(moins vite|ralentis|ralentir|plus lent|doucement)\b/, 'slower'],
-  [/\b(recommence|recommencer|reprends|reprendre|du debut|encore)\b/, 'restart'],
+  [/\b(recommence|recommencer|du debut|depuis le debut|encore une fois)\b/, 'restart'],
+  [/\b(reprends|reprendre|reprise|continue|continuer)\b/, 'start'],
   [/\b(suivant|suivante|passe|passer|next)\b/, 'next'],
   [/\b(precedent|precedente|recule|reculer|retour)\b/, 'prev'],
   [/\b(metronome)\b/, 'metronome'],
@@ -53,8 +54,8 @@ const RULES: [RegExp, VoiceAction][] = [
   [/\b(boucle|en boucle|repete|repeter)\b/, 'loop'],
   [/\b(micro|microphone)\b/, 'mic'],
   [/\b(ecoute la note|ecouter la note|la note|ecoute)\b/, 'hear'],
-  [/\b(pause)\b/, 'pause'],
-  [/\b(stop|arrete|arreter|stoppe|termine)\b/, 'stop'],
+  [/\b(pause|attends|attend)\b/, 'pause'],
+  [/\b(stop|arrete|arreter|stoppe|termine|terminer|fin|fini)\b/, 'stop'],
   [/\b(lecture|joue|jouer|demarre|demarrer|commence|commencer|go|play|lance|lancer|c est parti)\b/, 'start'],
 ];
 

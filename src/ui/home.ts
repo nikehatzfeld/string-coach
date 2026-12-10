@@ -36,25 +36,18 @@ export type OpenFn = (s: Source, mode?: 'live' | 'step' | 'game') => void;
 
 export async function renderHome(app: HTMLElement, open: OpenFn, onCourse: () => void = () => {}, onExercises: () => void = () => {}, onHarmony: () => void = () => {}, onChords: () => void = () => {}, onVoice: () => void = () => {}, onAcademy: () => void = () => {}): Promise<void> {
   const [imports, vault] = await Promise.all([listImports(), loadVault()]);
-  const lvl = levelInfo(progress.xp);
-  const streak = currentStreak(progress);
-  const minutes = dailyMinutes(progress);
-  const goal = progress.daily.goal;
-  const challenge = todayChallenge();
-  const chSong = challenge ? LIBRARY.find((s) => s.id === challenge.songId) : undefined;
-  const chDone = challenge && progress.challengeDoneDay === challenge.day;
   const recent = Object.entries(progress.songs)
     .sort((a, b) => b[1].lastPlayed - a[1].lastPlayed)
     .map(([id]) => LIBRARY.find((s) => s.id === id))
     .filter((s): s is Song => !!s)
-    .slice(0, 4);
-
+    .slice(0, 8);
   const reviews = dueReviews(progress)
     .map((id) => LIBRARY.find((s) => s.id === id))
     .filter((s): s is Song => !!s)
     .slice(0, 8);
   const ALL = [...userSongs(), ...LIBRARY];
-  const mine = ALL.filter((s) => songFor(s, prefs.instrument));
+  const personal = userSongs();
+  const mine = ALL.filter((s) => songFor(s, prefs.instrument) && !isPersonal(s));
   const songs = mine.filter(
     (s) =>
       (!filters.style || s.style === filters.style) &&
@@ -63,7 +56,57 @@ export async function renderHome(app: HTMLElement, open: OpenFn, onCourse: () =>
       (!filters.famous || !!s.famous) &&
       (!filters.search || `${s.title} ${s.composer}`.toLowerCase().includes(filters.search.toLowerCase())),
   );
-  const earned = BADGES.filter((b) => progress.badges[b.id]).length;
+  const todos = todoList();
+  const todoOpen = todos.filter((x) => x.status !== 'done').length;
+  const view = currentView(todos.length > 0);
+  const tabs: [HomeView, string, number | ''][] = [
+    ['todo', '📋 À faire', todoOpen || ''],
+    ['resume', '🔁 Reprendre', reviews.length || ''],
+    ['library', '📚 Bibliothèque', ''],
+    ['mine', '🎵 Mes morceaux', personal.length || ''],
+    ['files', '📁 Fichiers & coffre', imports.length || ''],
+  ];
+  const filtered = !!(filters.style || filters.level || filters.full || filters.famous || filters.search);
+
+  const body = (() => {
+    switch (view) {
+      case 'todo':
+        return todoHtml(imports) || '<p class="hint">Registre vide : ajoute des morceaux avec le bouton 📋 À faire du lecteur.</p>';
+      case 'resume':
+        return `${reviews.length ? `<section><h2>🔁 À réviser aujourd'hui <span class="muted">J+1, J+3, J+7, J+14, puis tous les mois</span></h2><div class="grid">${reviews.map((s) => songCard(s)).join('')}</div></section>` : ''}
+          <section><h2>Joués récemment</h2>${recent.length ? `<div class="grid">${recent.map((s) => songCard(s)).join('')}</div>` : '<p class="hint">Aucun morceau joué pour l’instant.</p>'}</section>`;
+      case 'mine':
+        return `<section><div class="view-bar"><span class="muted">Transcriptions et morceaux importés en JSON / MIDI, jouables à tous les instruments.</span><button id="toTranscribe2" class="primary">🎧 Transcrire un morceau</button></div>
+          ${personal.length ? `<div class="grid">${personal.map((s) => songCard(s)).join('')}</div>` : '<p class="hint">Aucun morceau personnel : transcris un mp3 avec 🎧 Transcrire.</p>'}</section>`;
+      case 'files':
+        return `<section id="vault" class="vault">${vaultHtml(vault)}</section>
+          <section><h2>📁 Mes fichiers <span class="muted">sur cet appareil</span></h2>
+            <p class="hint">Guitar Pro (.gp, .gp5, .gpx), MusicXML (.xml, .musicxml, .mxl) ou alphaTex.</p>
+            <label class="drop" tabindex="0" for="file">Glisser des fichiers ici ou choisir…</label>
+            <div class="grid">${imports
+              .map(
+                (i) => `<div class="card imported" style="--hue:${STYLE_LOOK.Import.hue}">
+              <button class="open" data-import="${esc(i.id)}"><span class="cicon">📁</span><strong>${esc(i.name)}</strong><span class="meta">Importé</span></button>
+              <button class="del" data-del="${esc(i.id)}" aria-label="Supprimer ${esc(i.name)}">✕</button></div>`,
+              )
+              .join('')}</div></section>`;
+      default:
+        return `<section>
+          <div class="lib-bar">
+            <input id="search" type="search" placeholder="🔎 Rechercher" value="${esc(filters.search)}" />
+            <select id="styleSel" aria-label="Style"><option value="">🎼 Tous les styles</option>${styleChips(mine, prefs.instrument === 'voice')
+              .filter(([, n]) => n)
+              .map(([st, n]) => `<option value="${esc(st)}" ${filters.style === st ? 'selected' : ''}>${STYLE_LOOK[st]?.icon ?? ''} ${esc(st)} (${n})</option>`)
+              .join('')}</select>
+            <select id="lvlSel" aria-label="Niveau">${[0, 1, 2, 3, 4, 5].map((l) => `<option value="${l}" ${(filters.level ?? 0) === l ? 'selected' : ''}>${l ? LEVEL_LABEL[l] : '📶 Tous niveaux'}</option>`).join('')}</select>
+            <select id="kindSel" aria-label="Sélection"><option value="">Tous les morceaux</option><option value="famous" ${filters.famous ? 'selected' : ''}>⭐ Incontournables</option><option value="full" ${filters.full ? 'selected' : ''}>📜 Morceaux complets</option></select>
+            <span class="count">${songs.length} morceau${songs.length > 1 ? 'x' : ''}</span>
+            ${filtered ? '<button class="chip reset-filters" data-reset>✕ Effacer les filtres</button>' : ''}
+          </div>
+          <div class="grid">${songs.map((s) => songCard(s)).join('')}</div>
+        </section>`;
+    }
+  })();
 
   app.innerHTML = `
     <header class="top home-top">
@@ -73,105 +116,34 @@ export async function renderHome(app: HTMLElement, open: OpenFn, onCourse: () =>
       </div>
       <div class="main-actions">${mainActions()}</div>
       <details class="menu">
-        <summary aria-label="Plus d’outils">☰</summary>
-        <div class="menu-pop">${menuActions()}</div>
+        <summary aria-label="Menu">☰</summary>
+        <div class="menu-pop"><button id="toDashboard">📊 Mon tableau de bord</button>${menuActions()}</div>
       </details>
       <button id="account" class="account" hidden></button>
     </header>
-    <main class="home">
-      <section class="dash">
-        <div class="tile level-tile">
-          ${ring(lvl.into / lvl.needed, String(lvl.level), 'lvl')}
-          <div><span class="tile-label">Niveau ${lvl.level}</span><strong>${levelTitle(lvl.level)}</strong>
-          <span class="tile-sub">${lvl.into} / ${lvl.needed} XP</span></div>
-        </div>
-        <div class="tile streak-tile ${streak ? 'hot' : ''}">
-          <span class="flame">${streak ? '🔥' : '🌱'}</span>
-          <div><span class="tile-label">Série</span><strong>${streak} jour${streak > 1 ? 's' : ''}</strong>
-          <span class="tile-sub">Record ${progress.streak.best}</span></div>
-        </div>
-        <div class="tile goal-tile">
-          ${ring(minutes / goal, `${minutes}′`, minutes >= goal ? 'done' : 'goal')}
-          <div><span class="tile-label">Objectif du jour</span><strong>${minutes >= goal ? 'Atteint ✔' : `${goal - minutes} min restantes`}</strong>
-          <span class="tile-sub goal-edit"><button data-goal="-5" aria-label="Réduire l’objectif">−</button> ${goal} min <button data-goal="5" aria-label="Augmenter l’objectif">+</button></span></div>
-        </div>
-        ${
-          chSong
-            ? `<button class="tile challenge-tile ${chDone ? 'done' : ''}" data-challenge="${chSong.id}">
-            <span class="tile-label">🎯 Défi du jour ${chDone ? '· réussi' : '· +100 XP'}</span>
-            <strong>${esc(chSong.title)}</strong>
-            <span class="tile-sub">${chDone ? 'Reviens demain pour un nouveau défi' : `Obtiens ${'★'.repeat(challenge!.stars)} en pas à pas ou en jeu`}</span>
-          </button>`
-            : ''
-        }
-      </section>
-
-      <details class="badges-strip" aria-label="Badges">
-        <summary><h2>🏅 Badges <span class="muted">${earned} / ${BADGES.length}</span></h2></summary>
-        <div class="badges">
-          ${BADGES.map((b) => `<span class="badge ${progress.badges[b.id] ? 'on' : ''}" title="${esc(b.name)} : ${esc(b.description)}" tabindex="0"><span class="bicon">${b.icon}</span><span class="bname">${esc(b.name)}</span></span>`).join('')}
-        </div>
-      </details>
-
-      ${todoHtml(imports)}
-      ${reviews.length ? `<section><h2>🔁 À réviser aujourd'hui <span class="muted">révisions espacées : J+1, J+3, J+7, J+14, puis tous les mois</span></h2><div class="grid">${reviews.map((s) => songCard(s)).join('')}</div></section>` : ''}
-      ${recent.length ? `<section><h2>Reprendre</h2><div class="grid">${recent.map((s) => songCard(s)).join('')}</div></section>` : ''}
-
-      <section>
-        <h2>Bibliothèque</h2>
-        <div class="filters">
-          <input id="search" type="search" placeholder="🔎 Rechercher un morceau" value="${esc(filters.search)}" />
-        </div>
-        <div class="filters chips">
-          <button class="chip" data-style="" aria-pressed="${!filters.style}">Tous</button>
-          ${styleChips(mine, prefs.instrument === 'voice')
-            .map(([s, n]) => `<button class="chip ${n ? '' : 'empty'}" data-style="${esc(s)}" aria-pressed="${filters.style === s}" title="${n ? `${n} morceau${n > 1 ? 'x' : ''}` : 'Aucun morceau : ajoute-en avec 📥 Importer'}">${STYLE_LOOK[s]?.icon ?? ''} ${esc(s)}${n ? ` <small>${n}</small>` : ''}</button>`)
-            .join('')}
-        </div>
-        ${filters.style || filters.level || filters.full || filters.famous || filters.search ? `<div class="filters"><button class="chip reset-filters" data-reset>✕ Tout afficher (${mine.length} morceaux)</button><span class="muted">Filtres actifs : ${[filters.search && `« ${esc(filters.search)} »`, filters.style, filters.level && LEVEL_LABEL[filters.level], filters.full && 'morceaux complets', filters.famous && 'incontournables'].filter(Boolean).join(', ')}</span></div>` : ''}
-        <div class="filters">
-          <select id="lvlSel" aria-label="Niveau">${[0, 1, 2, 3, 4, 5].map((l) => `<option value="${l}" ${(filters.level ?? 0) === l ? 'selected' : ''}>${l ? LEVEL_LABEL[l] : 'Tous niveaux'}</option>`).join('')}</select>
-          <select id="kindSel" aria-label="Sélection"><option value="">Tous les morceaux</option><option value="famous" ${filters.famous ? 'selected' : ''}>⭐ Incontournables + versions faciles</option><option value="full" ${filters.full ? 'selected' : ''}>📜 Morceaux complets</option></select>
-          <span class="count">${songs.length} morceau${songs.length > 1 ? 'x' : ''}</span>
-        </div>
-        <div class="grid">${songs.map((s) => songCard(s)).join('')}</div>
-      </section>
-
-      <details class="files-box"><summary><h2>📁 Mes fichiers et coffre <span class="muted">sur cet appareil</span></h2></summary>
-      <section id="vault" class="vault">${vaultHtml(vault)}</section>
-
-      <section>
-        <p class="hint">Guitar Pro (.gp, .gp5, .gpx), MusicXML (.xml, .musicxml, .mxl) ou alphaTex. Ils restent sur cet appareil.</p>
-        <label class="drop" tabindex="0">
-          <input id="file" type="file" accept=".gp,.gp3,.gp4,.gp5,.gpx,.xml,.musicxml,.mxl,.tex,.txt" multiple hidden />
-          Glisser des fichiers ici ou choisir…
-        </label>
-        <div class="grid">
-          ${imports
-            .map(
-              (i) => `<div class="card imported" style="--hue:${STYLE_LOOK.Import.hue}">
-              <button class="open" data-import="${esc(i.id)}"><span class="cicon">📁</span><strong>${esc(i.name)}</strong><span class="meta">Importé</span></button>
-              <button class="del" data-del="${esc(i.id)}" aria-label="Supprimer ${esc(i.name)}">✕</button></div>`,
-            )
-            .join('')}
-        </div>
-      </section>
-      </details>
-    </main>`;
+    <nav class="home-views" role="tablist" aria-label="Afficher">
+      ${tabs.map(([id, label, n]) => `<button role="tab" data-view="${id}" aria-selected="${view === id}">${label}${n !== '' ? ` <small>${n}</small>` : ''}</button>`).join('')}
+    </nav>
+    <input id="file" type="file" accept=".gp,.gp3,.gp4,.gp5,.gpx,.xml,.musicxml,.mxl,.tex,.txt" multiple hidden />
+    <main class="home view-${view}">${body}</main>`;
 
   const rerender = () => renderHome(app, open, onCourse, onExercises, onHarmony, onChords, onVoice, onAcademy);
   app.querySelector('#toHarmony')!.addEventListener('click', onHarmony);
   app.querySelector('#toChords')!.addEventListener('click', () => onChords());
   app.querySelector('#toVoice')!.addEventListener('click', () => onVoice());
   app.querySelector('#toImportLib')!.addEventListener('click', () => openLibraryImport(() => rerender()));
-  app.querySelector('#toTranscribe')!.addEventListener('click', () => openTranscriber((song) => pickInstrument(song, () => open({ kind: 'library', song })), rerender, () => {
-    filters.style = 'Mes morceaux';
-    filters.level = null;
-    filters.search = '';
-    filters.full = false;
-    filters.famous = false;
+  const transcribe = () =>
+    openTranscriber((song) => pickInstrument(song, () => open({ kind: 'library', song })), rerender, () => {
+      setView('mine');
+      rerender();
+    });
+  app.querySelector('#toTranscribe')!.addEventListener('click', transcribe);
+  app.querySelector('#toTranscribe2')?.addEventListener('click', transcribe);
+  app.querySelector('#toDashboard')!.addEventListener('click', () => openDashboard(open, rerender));
+  on(app, '[data-view]', 'click', (b) => {
+    setView(b.dataset.view as HomeView);
     rerender();
-  }));
+  });
   app.querySelector('#toMicTest')!.addEventListener('click', () => openMicTest());
   app.querySelector('#toExercises')!.addEventListener('click', onExercises);
   app.querySelector('#toCourse')!.addEventListener('click', onCourse);
@@ -190,13 +162,8 @@ export async function renderHome(app: HTMLElement, open: OpenFn, onCourse: () =>
     savePrefs();
     rerender();
   });
-  on(app, '[data-goal]', 'click', (b) => {
-    progress.daily.goal = Math.max(5, Math.min(120, progress.daily.goal + Number(b.dataset.goal)));
-    persist();
-    rerender();
-  });
-  on(app, '[data-style]', 'click', (b) => {
-    filters.style = b.dataset.style || null;
+  app.querySelector<HTMLSelectElement>('#styleSel')?.addEventListener('change', (e) => {
+    filters.style = (e.target as HTMLSelectElement).value || null;
     rerender();
   });
   on(app, '[data-reset]', 'click', () => {
@@ -207,26 +174,18 @@ export async function renderHome(app: HTMLElement, open: OpenFn, onCourse: () =>
     filters.search = '';
     rerender();
   });
-  on(app, '[data-full]', 'click', () => {
-    filters.full = !filters.full;
-    rerender();
-  });
-  on(app, '[data-famous]', 'click', () => {
-    filters.famous = !filters.famous;
-    rerender();
-  });
-  app.querySelector<HTMLSelectElement>('#lvlSel')!.addEventListener('change', (e) => {
+  app.querySelector<HTMLSelectElement>('#lvlSel')?.addEventListener('change', (e) => {
     filters.level = Number((e.target as HTMLSelectElement).value) || null;
     rerender();
   });
-  app.querySelector<HTMLSelectElement>('#kindSel')!.addEventListener('change', (e) => {
+  app.querySelector<HTMLSelectElement>('#kindSel')?.addEventListener('change', (e) => {
     const v = (e.target as HTMLSelectElement).value;
     filters.famous = v === 'famous';
     filters.full = v === 'full';
     rerender();
   });
-  const searchEl = app.querySelector<HTMLInputElement>('#search')!;
-  searchEl.addEventListener('change', () => {
+  const searchEl = app.querySelector<HTMLInputElement>('#search');
+  searchEl?.addEventListener('change', () => {
     filters.search = searchEl.value;
     rerender();
   });
@@ -258,10 +217,6 @@ export async function renderHome(app: HTMLElement, open: OpenFn, onCourse: () =>
     if (t.kind === 'library') open({ kind: 'library', song: t.song });
     else open({ kind: 'file', id: t.imp.id, name: t.imp.name, data: t.imp.data, origin: 'import' });
   });
-  on(app, '[data-challenge]', 'click', (b) => {
-    const song = LIBRARY.find((s) => s.id === b.dataset.challenge)!;
-    open({ kind: 'library', song }, 'step');
-  });
   on(app, '[data-import]', 'click', (b) => {
     const imp = imports.find((i) => i.id === b.dataset.import)!;
     open({ kind: 'file', id: imp.id, name: imp.name, data: imp.data, origin: 'import' });
@@ -273,7 +228,7 @@ export async function renderHome(app: HTMLElement, open: OpenFn, onCourse: () =>
 
   // Import local
   const fileEl = app.querySelector<HTMLInputElement>('#file')!;
-  const drop = app.querySelector<HTMLLabelElement>('.drop')!;
+  const drop = app.querySelector<HTMLLabelElement>('.drop');
   const handleFiles = async (files: FileList | null) => {
     if (!files?.length) return;
     let last = null;
@@ -282,17 +237,19 @@ export async function renderHome(app: HTMLElement, open: OpenFn, onCourse: () =>
     else rerender();
   };
   fileEl.addEventListener('change', () => handleFiles(fileEl.files));
-  drop.addEventListener('keydown', (e) => e.key === 'Enter' && fileEl.click());
-  drop.addEventListener('dragover', (e) => {
-    e.preventDefault();
-    drop.classList.add('over');
-  });
-  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-  drop.addEventListener('drop', (e) => {
-    e.preventDefault();
-    drop.classList.remove('over');
-    handleFiles(e.dataTransfer?.files ?? null);
-  });
+  if (drop) {
+    drop.addEventListener('keydown', (e) => e.key === 'Enter' && fileEl.click());
+    drop.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      drop.classList.add('over');
+    });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', (e) => {
+      e.preventDefault();
+      drop.classList.remove('over');
+      handleFiles(e.dataTransfer?.files ?? null);
+    });
+  }
 
   bindVault(app, vault, open, rerender);
 }
@@ -484,6 +441,7 @@ function todoTarget(it: TodoItem, imports: Imported[]): { kind: 'library'; song:
 const TODO_GROUPS: [TodoItem['group'], string][] = [
   ['plan', '🗓 Programme 2027 · 2 mois par morceau'],
   ['option', '🔀 Options pour le 6e morceau'],
+  ['modern', '🎸 Plus modernes & rythmés · libres de droits'],
   ['rhythm', '🥁 Rythmés · libres de droits'],
   ['lyric', '🎻 Célèbres & lyriques · libres de droits'],
   ['idea', '💡 Idées / plus tard'],
@@ -507,10 +465,97 @@ function todoHtml(imports: Imported[]): string {
       <button class="ghost todo-del" data-todo-del="${esc(it.id)}" aria-label="Retirer ${esc(it.title)}">✕</button>
     </li>`;
   };
-  return `<details class="todo-box" open><summary><h2>📋 À faire <span class="muted">${done} / ${plan} morceaux du programme terminés</span></h2></summary>
+  return `<section class="todo-box"><p class="muted">${done} / ${plan} morceaux du programme terminés</p>
     ${TODO_GROUPS.map(([g, label]) => {
       const items = all.filter((x) => x.group === g);
       return items.length ? `<h3>${label}</h3><ul class="todo-list">${items.map(row).join('')}</ul>` : '';
     }).join('')}
-  </details>`;
+  </section>`;
+}
+
+// ---------- Onglets de l'accueil ----------
+type HomeView = 'todo' | 'resume' | 'library' | 'mine' | 'files';
+const VIEW_KEY = 'string-coach:home-view';
+const VIEWS: HomeView[] = ['todo', 'resume', 'library', 'mine', 'files'];
+function currentView(hasTodo: boolean): HomeView {
+  const v = localStorage.getItem(VIEW_KEY) as HomeView | null;
+  return v && VIEWS.includes(v) ? v : hasTodo ? 'todo' : 'library';
+}
+function setView(v: HomeView): void {
+  localStorage.setItem(VIEW_KEY, v);
+}
+
+// ---------- Tableau de bord (menu ☰) ----------
+/** Niveau, série, objectif du jour, défi et badges : sortis de l'accueil, ouverts depuis le menu. */
+export function openDashboard(open: OpenFn, onClose: () => void): void {
+  const back = document.createElement('div');
+  back.className = 'modal-backdrop';
+  const draw = () => {
+    const lvl = levelInfo(progress.xp);
+    const streak = currentStreak(progress);
+    const minutes = dailyMinutes(progress);
+    const goal = progress.daily.goal;
+    const challenge = todayChallenge();
+    const chSong = challenge ? LIBRARY.find((s) => s.id === challenge.songId) : undefined;
+    const chDone = challenge && progress.challengeDoneDay === challenge.day;
+    const earned = BADGES.filter((b) => progress.badges[b.id]).length;
+    back.innerHTML = `
+    <div class="modal dashboard" role="dialog" aria-label="Mon tableau de bord">
+      <h2>📊 Mon tableau de bord</h2>
+      <section class="dash">
+        <div class="tile level-tile">
+          ${ring(lvl.into / lvl.needed, String(lvl.level), 'lvl')}
+          <div><span class="tile-label">Niveau ${lvl.level}</span><strong>${levelTitle(lvl.level)}</strong>
+          <span class="tile-sub">${lvl.into} / ${lvl.needed} XP</span></div>
+        </div>
+        <div class="tile streak-tile ${streak ? 'hot' : ''}">
+          <span class="flame">${streak ? '🔥' : '🌱'}</span>
+          <div><span class="tile-label">Série</span><strong>${streak} jour${streak > 1 ? 's' : ''}</strong>
+          <span class="tile-sub">Record ${progress.streak.best}</span></div>
+        </div>
+        <div class="tile goal-tile">
+          ${ring(minutes / goal, `${minutes}′`, minutes >= goal ? 'done' : 'goal')}
+          <div><span class="tile-label">Objectif du jour</span><strong>${minutes >= goal ? 'Atteint ✔' : `${goal - minutes} min restantes`}</strong>
+          <span class="tile-sub goal-edit"><button data-goal="-5" aria-label="Réduire l’objectif">−</button> ${goal} min <button data-goal="5" aria-label="Augmenter l’objectif">+</button></span></div>
+        </div>
+        ${
+          chSong
+            ? `<button class="tile challenge-tile ${chDone ? 'done' : ''}" data-challenge="${chSong.id}">
+            <span class="tile-label">🎯 Défi du jour ${chDone ? '· réussi' : '· +100 XP'}</span>
+            <strong>${esc(chSong.title)}</strong>
+            <span class="tile-sub">${chDone ? 'Reviens demain pour un nouveau défi' : `Obtiens ${'★'.repeat(challenge!.stars)} en pas à pas ou en jeu`}</span>
+          </button>`
+            : ''
+        }
+      </section>
+      <h3>🏅 Badges <span class="muted">${earned} / ${BADGES.length}</span></h3>
+      <div class="badges">
+        ${BADGES.map((b) => `<span class="badge ${progress.badges[b.id] ? 'on' : ''}" title="${esc(b.name)} : ${esc(b.description)}" tabindex="0"><span class="bicon">${b.icon}</span><span class="bname">${esc(b.name)}</span></span>`).join('')}
+      </div>
+      <div class="modal-actions"><button class="ghost" data-close>Fermer</button></div>
+    </div>`;
+  };
+  draw();
+  document.body.appendChild(back);
+  const close = () => {
+    back.remove();
+    onClose();
+  };
+  back.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const g = t.closest<HTMLElement>('[data-goal]')?.dataset.goal;
+    if (g) {
+      progress.daily.goal = Math.max(5, Math.min(120, progress.daily.goal + Number(g)));
+      persist();
+      return draw();
+    }
+    const ch = t.closest<HTMLElement>('[data-challenge]')?.dataset.challenge;
+    if (ch) {
+      const song = LIBRARY.find((x) => x.id === ch);
+      back.remove();
+      if (song) open({ kind: 'library', song }, 'step');
+      return;
+    }
+    if (t === back || t.closest('[data-close]')) close();
+  });
 }

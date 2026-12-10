@@ -846,3 +846,14 @@ details[open].badges-strip > summary h2::after, details[open].files-box > summar
 .todo-note { font-size: 0.8rem; color: var(--muted); }
 .todo-status { white-space: nowrap; font-size: 0.85rem; }
 @media (max-width: 640px) { .todo-row { flex-wrap: wrap; } .todo-main { flex-basis: 100%; order: -1; } }
+
+/* Accueil : onglets et barre de filtres */
+.home-views { display: flex; gap: 0.4rem; padding: 0.6rem 1rem; overflow-x: auto; border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 5; background: var(--bg, #0d0a1a); }
+.home-views button { white-space: nowrap; border-radius: 999px; padding: 0.45rem 0.9rem; }
+.home-views button[aria-selected='true'] { background: linear-gradient(90deg, #ff3d9a, #8b5cf6); color: #fff; border-color: transparent; }
+.home-views small { opacity: 0.8; margin-left: 0.2rem; }
+.lib-bar, .view-bar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 0.9rem; }
+.lib-bar input[type='search'] { flex: 1 1 14rem; }
+.view-bar { justify-content: space-between; }
+.modal.dashboard { max-width: 920px; width: min(920px, 96vw); max-height: 90vh; overflow: auto; }
+.modal.dashboard .badges { display: flex; flex-wrap: wrap; gap: 0.4rem; }

@@ -28,3 +28,14 @@ describe('commandes vocales', () => {
     expect(parseVoice('bonjour')).toBeNull();
   });
 });
+
+describe('commandes de lecture', () => {
+  it('démarrer, pause, reprendre, terminer, recommencer', async () => {
+    const { parseVoice } = await import('../src/ui/voice');
+    expect(parseVoice('joue')?.action).toBe('start');
+    expect(parseVoice('pause')?.action).toBe('pause');
+    expect(parseVoice('reprends')?.action).toBe('start');
+    expect(parseVoice('termine le morceau')?.action).toBe('stop');
+    expect(parseVoice('recommence')?.action).toBe('restart');
+  });
+});

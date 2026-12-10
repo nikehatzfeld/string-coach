@@ -4,7 +4,7 @@
  * les titres des fichiers importés et de Mes morceaux, pour les œuvres sous droits).
  */
 export type TodoStatus = 'todo' | 'doing' | 'done';
-export type TodoGroup = 'plan' | 'option' | 'rhythm' | 'lyric' | 'idea';
+export type TodoGroup = 'plan' | 'option' | 'modern' | 'rhythm' | 'lyric' | 'idea';
 
 export interface TodoItem {
   id: string;
@@ -26,7 +26,7 @@ export interface TodoItem {
 const KEY = 'string-coach:todo';
 const VERSION_KEY = 'string-coach:todo-seed';
 const DELETED_KEY = 'string-coach:todo-deleted';
-const SEED_VERSION = 2;
+const SEED_VERSION = 3;
 
 export const TODO_SEED: Omit<TodoItem, 'status'>[] = [
   { id: 'gavotte-martini', group: 'plan', when: 'Janv.–févr. 2027', title: 'Gavotte · G. B. Martini', songId: 'pd-gavotte-g-b-martini', theme: 'Archet léger et rebondi, ornements, style', note: '1re position uniquement, aucune double croche. Environ 3 pages.' },
@@ -38,6 +38,13 @@ export const TODO_SEED: Omit<TodoItem, 'status'>[] = [
   { id: 'por-una-cabeza', group: 'option', title: 'Por una cabeza · Gardel', match: 'cabeza', theme: 'Tango élégant, rubato, glissés', note: 'Partition à importer (droits encore actifs dans certains pays).' },
   { id: 'pirates', group: 'option', title: 'Pirates des Caraïbes (He’s a Pirate)', match: 'pirate', theme: 'Énergie en 6/8, détaché fort', note: 'Œuvre sous droits : arrangement facile à acheter puis importer.' },
   { id: 'palladio', group: 'option', title: 'Palladio · K. Jenkins', match: 'palladio', theme: 'Précision rythmique, cordes croisées', note: 'Œuvre sous droits : arrangement à acheter puis importer.' },
+  // Plus modernes et rythmés, libres de droits (ragtime, airs de films) : version « Jusqu'en 3e position » ou facile.
+  { id: 'entertainer', group: 'modern', title: 'The Entertainer · S. Joplin (L’Arnaque)', songId: 'pd-the-entertainer-s-joplin', theme: 'Ragtime : syncopes, swing, staccato', note: 'Choisis « Jusqu’en 3e position » dans le lecteur (sinon trop aigu). Long (~5 pages) : un grand projet rythmé.' },
+  { id: 'maple-leaf', group: 'modern', title: 'Maple Leaf Rag · S. Joplin (version facile)', songId: 'film-maple-leaf~facile', theme: 'Syncopes du rag, pulsation', note: 'Version simplifiée, tempo réduit. La version originale est rapide et dense.' },
+  { id: 'roi-montagne', group: 'modern', title: 'Dans l’antre du roi de la montagne · Grieg (version facile)', songId: 'film-roi-montagne~facile', theme: 'Accélération progressive, staccato, effet garanti', note: '1re position (Sol3 à La5). Le thème de pubs et de films que tout le monde connaît.' },
+  { id: 'marche-turque', group: 'modern', title: 'Marche turque · Mozart', songId: 'pd-marche-turque-rondo-alla-turca-w-a-mozart', theme: 'Doubles croches régulières, articulation, éclat', note: 'Choisis « Jusqu’en 3e position » dans le lecteur : tout tient alors en 1re position (Si3 à Si5). Long et vif : à monter progressivement.' },
+  { id: 'carmen', group: 'modern', title: 'Carmen : Prélude · Bizet (version facile)', songId: 'film-carmen-prelude~facile', theme: 'Énergie, accents, rythme de corrida', note: 'Version simplifiée. Thème des Toréadors : spectaculaire.' },
+  { id: 'brindisi', group: 'modern', title: 'Brindisi (La Traviata, Pretty Woman) · Verdi', songId: 'film-brindisi', theme: 'Valse entraînante, phrasé dansant', note: 'Choisis « Jusqu’en 3e position » dans le lecteur.' },
   // Libres de droits, dans la bibliothèque, vérifiés : 3e position max (ou version « Jusqu'en 3e position »).
   { id: 'soldiers-joy', group: 'rhythm', title: 'Soldier’s Joy · traditionnel', songId: 'pd-soldier-s-joy-traditionnel', theme: 'Fiddle américain : drive, coups d’archet courts', note: '1re position, court (~1 page) : parfait en échauffement ou en bis avec Red Apple Rag.' },
   { id: 'greensleeves-division', group: 'rhythm', title: 'Greensleeves avec variations · traditionnel', songId: 'pd-27-greensleeves-to-a-ground-with-division-traditionnel', theme: 'Variations de plus en plus vives sur un thème célèbre', note: '1re position seule (Do4 à La♯5), croches au plus, mais long (~6 pages) : un grand projet possible.' },
