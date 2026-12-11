@@ -30,3 +30,14 @@ export function togglePiece(id: string): boolean {
   saveAcademy();
   return !has;
 }
+
+/** Marque une leçon comme faite (ou la remet à faire). */
+export function toggleLesson(id: string, done = true): void {
+  const st = academy();
+  const set = new Set(st.lessons ?? []);
+  if (done) set.add(id);
+  else set.delete(id);
+  st.lessons = [...set];
+  st.updatedAt = Date.now();
+  saveAcademy();
+}

@@ -444,6 +444,7 @@ const TODO_GROUPS: [TodoItem['group'], string][] = [
   ['modern', '🎸 Plus modernes & rythmés · libres de droits'],
   ['rhythm', '🥁 Rythmés · libres de droits'],
   ['lyric', '🎻 Célèbres & lyriques · libres de droits'],
+  ['discover', '🌍 Nouvelles découvertes · libres de droits'],
   ['idea', '💡 Idées / plus tard'],
 ];
 
