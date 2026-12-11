@@ -1,7 +1,8 @@
 import { DOMAINS, STAGES, VIOLIN_PATH, byStage, type Domain, type VExercise } from '../academy/curriculum';
 import { currentStage, diagnose, globalLevel, levelOf, pathPosition, planSession, stageStatus, suggestedBpm, type SessionItem } from '../academy/coach';
 import { EXPERIENCE, nextProbe, placementSkills, placementStage, probeExercise, totalProbes, PASS, type Placement } from '../academy/assessment';
-import { academy, saveAcademy, togglePiece } from '../academy/store';
+import { academy, saveAcademy, toggleLesson, togglePiece } from '../academy/store';
+import { LESSONS, LESSON_MODULES, lessonsOf, nextLesson, type Lesson, type LessonModule } from '../academy/lessons';
 import { setPlayHook, type PlayResult } from '../academy/hook';
 import { LIBRARY, songFor } from '../songs/library';
 import { progress } from '../game/store';
@@ -15,7 +16,7 @@ import type { OpenFn } from './home';
  * Parcours violon : tableau de bord personnel (niveau par domaine, diagnostic, position dans le parcours),
  * séance du jour adaptée, carte des 12 paliers, évaluation de départ et profils de la famille.
  */
-type View = { kind: 'dash' } | { kind: 'stage'; n: number } | { kind: 'assess-intro' } | { kind: 'assess-done'; placement: Placement } | { kind: 'profiles' } | { kind: 'pieces' } | { kind: 'browse' };
+type View = { kind: 'dash' } | { kind: 'stage'; n: number } | { kind: 'assess-intro' } | { kind: 'assess-done'; placement: Placement } | { kind: 'profiles' } | { kind: 'pieces' } | { kind: 'browse' } | { kind: 'lessons'; module?: LessonModule } | { kind: 'lesson'; id: string };
 let pieceFilter = { q: '', level: 0, style: '' };
 let browseFilter = { q: '', domain: '' as Domain | '', stage: 0, todo: false };
 let view: View = { kind: 'dash' };
@@ -46,6 +47,11 @@ export function renderAcademy(app: HTMLElement, open: OpenFn, back: () => void, 
   if (v.kind === 'assess-done') return renderAssessDone(head('🧭 Résultats', () => rerender({ kind: 'dash' })), v.placement, rerender);
   if (v.kind === 'pieces') return renderPieces(head('🎵 Choisir mes morceaux', () => rerender({ kind: 'dash' })), open, rerender);
   if (v.kind === 'browse') return renderBrowse(head('🔎 Tous les exercices', () => rerender({ kind: 'dash' })), open, rerender);
+  if (v.kind === 'lessons') return renderLessons(head('📚 Leçons', () => rerender({ kind: 'dash' })), v.module, rerender);
+  if (v.kind === 'lesson') {
+    const l = LESSONS.find((x) => x.id === v.id);
+    if (l) return renderLesson(head(`${LESSON_MODULES.find((m) => m.id === l.module)!.icon} ${esc(l.title)}`, () => rerender({ kind: 'lessons', module: l.module })), l, open, rerender);
+  }
   if (v.kind === 'stage') return renderStage(head(`Palier ${v.n} · ${STAGES[v.n - 1].name}`, () => rerender({ kind: 'dash' })), v.n, open);
 
   const main = head('🎻 Mon parcours violon', back);
@@ -58,6 +64,8 @@ export function renderAcademy(app: HTMLElement, open: OpenFn, back: () => void, 
   const diag = diagnose(st);
   const cs = currentStage(val, st);
   const pod = pieceOfTheDay(lvl.stage);
+  const lessonsDone = st.lessons ?? [];
+  const nl = nextLesson(lessonsDone, cs);
 
   main.innerHTML = `
     ${
@@ -81,6 +89,15 @@ export function renderAcademy(app: HTMLElement, open: OpenFn, back: () => void, 
         <select id="aMin" aria-label="Durée">${[15, 20, 30, 45].map((m) => `<option ${st.minutes === m ? 'selected' : ''}>${m}</option>`).join('')}</select> <span class="muted">min</span></h2>
       <ol class="acad-plan">${plan.map((it, i) => planRow(it, i)).join('')}${pod ? `<li><button class="acad-item" data-piece="${esc(pod.id)}"><span class="ai-icon">🎵</span><span class="ai-body"><strong>${esc(pod.title)}</strong><span class="muted">Morceau du jour · ${st.pieces.includes(pod.id) ? 'dans ta liste' : 'conseillé à ton niveau'} · version adaptée à ton niveau</span></span></button></li>` : ''}</ol>
       <button id="aRun" class="primary">▶ Lancer la séance</button>
+    </section>
+    <section>
+      <h2>📚 Leçons <span class="muted">${lessonsDone.length}/${LESSONS.length} faites</span> <button id="aLessons" class="chip">Toutes les leçons</button></h2>
+      ${nl ? `<button class="lesson-next" data-lesson="${nl.id}"><span class="ln-k">Leçon conseillée · ${nl.minutes} min</span><strong>${esc(nl.title)}</strong><span class="muted">${esc(nl.intro)}</span></button>` : '<p class="hint">Toutes les leçons sont faites 🎉 Relis-les quand tu veux.</p>'}
+      <div class="lesson-mods">${LESSON_MODULES.map((m) => {
+        const ls = lessonsOf(m.id);
+        const d = ls.filter((l) => lessonsDone.includes(l.id)).length;
+        return `<button class="lesson-mod ${d === ls.length ? 'ok' : ''}" data-lmod="${m.id}"><span class="lm-icon">${m.icon}</span><span><strong>${esc(m.label)}</strong><span class="muted">${d}/${ls.length} · ${esc(m.what)}</span></span></button>`;
+      }).join('')}</div>
     </section>
     <section>
       <h2>📊 Mes niveaux</h2>
@@ -107,6 +124,9 @@ export function renderAcademy(app: HTMLElement, open: OpenFn, back: () => void, 
 
   const runItem = (it: SessionItem, list?: SessionItem[], idx = 0) => startExercise(it.ex, it.bpm, it.mode, open, list, idx);
   main.querySelector('#aPick')!.addEventListener('click', () => rerender({ kind: 'pieces' }));
+  main.querySelector('#aLessons')!.addEventListener('click', () => rerender({ kind: 'lessons' }));
+  on(main, '[data-lesson]', 'click', (b) => rerender({ kind: 'lesson', id: b.dataset.lesson! }));
+  on(main, '[data-lmod]', 'click', (b) => rerender({ kind: 'lessons', module: b.dataset.lmod as LessonModule }));
   main.querySelector('#aBrowse')!.addEventListener('click', () => rerender({ kind: 'browse' }));
   main.querySelector('#aAssess')?.addEventListener('click', () => rerender({ kind: 'assess-intro' }));
   main.querySelector('#aReassess')?.addEventListener('click', () => rerender({ kind: 'assess-intro' }));
@@ -380,5 +400,97 @@ function renderBrowse(main: HTMLElement, open: OpenFn, rerender: (v?: View) => v
   on(main, '[data-ex]', 'click', (b) => {
     const ex = VIOLIN_PATH.find((e) => e.id === b.dataset.ex)!;
     startExercise(ex, suggestedBpm(ex, st), st.attempts.some((a) => a.id === ex.id && a.acc >= 0.8) ? 'game' : 'step', open);
+  });
+}
+
+/** Sommaire des leçons, par module. */
+function renderLessons(main: HTMLElement, module: LessonModule | undefined, rerender: (v?: View) => void): void {
+  const done = academy().lessons ?? [];
+  const mods = module ? LESSON_MODULES.filter((m) => m.id === module) : LESSON_MODULES;
+  main.innerHTML = `<p class="hint">De courtes fiches pratiques, à lire violon en main : étapes, auto-vérification, mini-quiz, puis exercices et morceaux pour appliquer.</p>
+    <div class="view-bar lesson-tabs"><button class="chip ${module ? '' : 'on'}" data-lmod="">Tout</button>${LESSON_MODULES.map((m) => `<button class="chip ${module === m.id ? 'on' : ''}" data-lmod="${m.id}">${m.icon} ${esc(m.label)}</button>`).join('')}</div>
+    ${mods
+      .map(
+        (m) => `<section><h2>${m.icon} ${esc(m.label)} <span class="muted">${esc(m.what)}</span></h2>
+      <div class="acad-list">${lessonsOf(m.id)
+        .map(
+          (l) => `<button class="acad-item ${done.includes(l.id) ? 'ok' : ''}" data-lesson="${l.id}"><span class="ai-icon">${done.includes(l.id) ? '✅' : m.icon}</span>
+          <span class="ai-body"><strong>${esc(l.title)}</strong><span class="muted">${l.minutes} min · ${esc(l.intro)}</span></span></button>`,
+        )
+        .join('')}</div></section>`,
+      )
+      .join('')}`;
+  on(main, '[data-lmod]', 'click', (b) => rerender({ kind: 'lessons', module: (b.dataset.lmod || undefined) as LessonModule | undefined }));
+  on(main, '[data-lesson]', 'click', (b) => rerender({ kind: 'lesson', id: b.dataset.lesson! }));
+}
+
+/** Une leçon : étapes, auto-vérification, erreurs, quiz, mise en pratique. */
+function renderLesson(main: HTMLElement, l: Lesson, open: OpenFn, rerender: (v?: View) => void): void {
+  const st = academy();
+  const done = (st.lessons ?? []).includes(l.id);
+  const exs = (l.exercises ?? []).map((t) => VIOLIN_PATH.find((e) => e.title === t)).filter((e): e is VExercise => !!e);
+  const pcs = (l.pieces ?? []).map((id) => LIBRARY.find((s) => s.id === id)).filter((s): s is (typeof LIBRARY)[number] => !!s);
+  const siblings = lessonsOf(l.module);
+  const next = siblings[siblings.indexOf(l) + 1] ?? LESSONS[LESSONS.indexOf(l) + 1];
+  main.innerHTML = `
+    <section class="lesson">
+      <p class="lesson-intro">${esc(l.intro)}</p>
+      <h2>👣 Pas à pas <span class="muted">${l.minutes} min</span></h2>
+      <ol class="lesson-steps">${l.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
+      ${l.checks?.length ? `<h2>🪞 Je vérifie <span class="muted">devant un miroir ou en me filmant</span></h2><div class="lesson-checks">${l.checks.map((c, i) => `<label><input type="checkbox" data-chk="${i}" /> ${esc(c)}</label>`).join('')}</div>` : ''}
+      ${l.mistakes?.length ? `<h2>⚠️ Erreurs fréquentes</h2><ul class="lesson-mistakes">${l.mistakes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      ${l.fact ? `<aside class="lesson-fact"><strong>💡 Le saviez-vous ?</strong> ${esc(l.fact)}</aside>` : ''}
+      ${
+        l.quiz?.length
+          ? `<h2>❓ Mini-quiz</h2>${l.quiz
+              .map(
+                (q, qi) => `<div class="quiz" data-q="${qi}"><p><strong>${esc(q.q)}</strong></p><div class="quiz-opts">${q.options.map((o, oi) => `<button class="chip" data-opt="${qi}:${oi}">${esc(o)}</button>`).join('')}</div><p class="quiz-why muted" hidden></p></div>`,
+              )
+              .join('')}`
+          : ''
+      }
+      ${
+        exs.length || pcs.length
+          ? `<h2>🎻 Mettre en pratique</h2><div class="acad-list">${exs
+              .map((e) => `<button class="acad-item" data-ex="${e.id}"><span class="ai-icon">${dom(e.domain).icon}</span><span class="ai-body"><strong>${esc(e.title)}</strong><span class="muted">Exercice · palier ${e.stage} · ${esc(e.how)}</span></span></button>`)
+              .join('')}${pcs
+              .map((s) => `<button class="acad-item" data-piece="${esc(s.id)}"><span class="ai-icon">🎵</span><span class="ai-body"><strong>${esc(s.title)}</strong><span class="muted">${esc(s.composer)} · niveau ${s.level}</span></span></button>`)
+              .join('')}</div>`
+          : ''
+      }
+      <div class="row lesson-end">
+        <button id="lDone" class="${done ? 'ghost' : 'primary'}">${done ? '↺ Marquer comme à revoir' : '✅ Leçon comprise'}</button>
+        ${next ? `<button id="lNext">Suivante : ${esc(next.title)} →</button>` : ''}
+      </div>
+    </section>`;
+  on(main, '[data-opt]', 'click', (b) => {
+    const [qi, oi] = b.dataset.opt!.split(':').map(Number);
+    const q = l.quiz![qi];
+    const box = main.querySelector<HTMLElement>(`[data-q="${qi}"]`)!;
+    box.querySelectorAll<HTMLButtonElement>('[data-opt]').forEach((x, i) => {
+      x.classList.toggle('good', i === q.answer);
+      x.classList.toggle('bad', i === oi && oi !== q.answer);
+    });
+    const why = box.querySelector<HTMLElement>('.quiz-why')!;
+    why.hidden = false;
+    why.textContent = `${oi === q.answer ? '✅ Bien vu !' : '❌ Pas tout à fait.'} ${q.why}`;
+  });
+  on(main, '[data-ex]', 'click', (b) => {
+    const ex = VIOLIN_PATH.find((e) => e.id === b.dataset.ex)!;
+    startExercise(ex, suggestedBpm(ex, st), 'step', open);
+  });
+  on(main, '[data-piece]', 'click', (b) => {
+    const s = LIBRARY.find((x) => x.id === b.dataset.piece);
+    if (s) open({ kind: 'library', song: s }, 'live');
+  });
+  main.querySelector('#lDone')!.addEventListener('click', () => {
+    toggleLesson(l.id, !done);
+    if (!done) toast('✅ Leçon validée');
+    rerender({ kind: 'lesson', id: l.id });
+  });
+  main.querySelector('#lNext')?.addEventListener('click', () => {
+    if (!done) toggleLesson(l.id, true);
+    rerender({ kind: 'lesson', id: next!.id });
+    window.scrollTo(0, 0);
   });
 }

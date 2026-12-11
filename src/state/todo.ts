@@ -4,7 +4,7 @@
  * les titres des fichiers importés et de Mes morceaux, pour les œuvres sous droits).
  */
 export type TodoStatus = 'todo' | 'doing' | 'done';
-export type TodoGroup = 'plan' | 'option' | 'modern' | 'rhythm' | 'lyric' | 'idea';
+export type TodoGroup = 'plan' | 'option' | 'modern' | 'rhythm' | 'lyric' | 'discover' | 'idea';
 
 export interface TodoItem {
   id: string;
@@ -26,7 +26,7 @@ export interface TodoItem {
 const KEY = 'string-coach:todo';
 const VERSION_KEY = 'string-coach:todo-seed';
 const DELETED_KEY = 'string-coach:todo-deleted';
-const SEED_VERSION = 3;
+const SEED_VERSION = 4;
 
 export const TODO_SEED: Omit<TodoItem, 'status'>[] = [
   { id: 'gavotte-martini', group: 'plan', when: 'Janv.–févr. 2027', title: 'Gavotte · G. B. Martini', songId: 'pd-gavotte-g-b-martini', theme: 'Archet léger et rebondi, ornements, style', note: '1re position uniquement, aucune double croche. Environ 3 pages.' },
@@ -57,6 +57,18 @@ export const TODO_SEED: Omit<TodoItem, 'status'>[] = [
   { id: 'handel-hwv370', group: 'lyric', title: 'Sonate en fa majeur HWV 370 · Haendel', songId: 'pd-sonata-for-violin-and-piano-hwv-370-g-f-handel', theme: 'Élégance baroque, traits en doubles croches', note: '1re position seule. Mouvements vifs : à travailler lentement d’abord.' },
   { id: 'don-giovanni', group: 'lyric', title: 'Sérénade « Deh vieni alla finestra » · Mozart', songId: 'pd-canzonetta-deh-vieni-alla-finestra-from-don-giovanni-w-a-moz', theme: 'Air d’opéra charmeur, phrasé chanté', note: '1re à 3e position (Do♯4 à Ré6).' },
   { id: 'siciliano', group: 'lyric', title: 'Sicilienne · Bach', songId: 'pd-siciliano-j-s-bach', theme: 'Rythme berceur pointé, son doux, vibrato', note: '1re à 3e position (Ré4 à Ré6), lent.' },
+  { id: 'tango-trifle', group: 'discover', title: 'A Tango Trifle · C. J. Brown', songId: 'pd-a-tango-trifle-c-j-brown', theme: 'Rythme de tango, accents, archet mordant', note: 'Le tango libre de droits pour préparer Libertango. Quelques notes très aiguës : choisis « Jusqu’en 3e position » dans le lecteur.' },
+  { id: 'caccia', group: 'discover', title: 'L’Automne, III. La chasse · Vivaldi', songId: 'vivaldi-autumn-iii', theme: 'Rythme en 3/8, appels de cors, énergie', note: 'Long (157 mesures) : travaille-le par sections avec « ▶ Une fois / 🔁 En boucle ». Version « Jusqu’en 3e position » conseillée.' },
+  { id: 'beau-danube', group: 'discover', title: 'Le Beau Danube bleu · J. Strauss', songId: 'film-beau-danube', theme: 'Valse viennoise, élan du 1er temps', note: '1re à 3e position (Si3 à Do6), 34 mesures : effet garanti.' },
+  { id: 'ombres', group: 'discover', title: 'La Bayadère, Variation des Ombres · Minkus', songId: 'pd-la-bayadere-variation-des-ombres-l-a-minkus', theme: 'Ballet, légèreté, son suspendu', note: 'Court (34 mesures). Montée au-delà de la 3e : version « Jusqu’en 3e position ».' },
+  { id: 'gymnopedie', group: 'discover', title: 'Gymnopédie n° 1 · Satie', songId: 'film-gymnopedie-1', theme: 'Son, calme, archet lent', note: 'Sans démanché : 1re position seule (Ré4 à La5). Idéal pour le vibrato.' },
+  { id: 'last-rose', group: 'discover', title: 'The Last Rose of Summer · trad. irlandais', songId: 'pd-the-last-rose-of-summer-martha-t-moore', theme: 'Mélodie chantée, vibrato, phrasé', note: 'Sans démanché, 22 mesures (Ré4 à Ré5) : parfait pour soigner le son.' },
+  { id: 'bruralaat', group: 'discover', title: 'Brurelått (air de mariage) · trad. norvégien', songId: 'pd-no2-bruralaat-traditionnel', theme: 'Fiddle norvégien, ornements, doubles cordes à vide', note: '1re position, 14 mesures.' },
+  { id: 'musette', group: 'discover', title: 'Musette en ré · Bach', songId: 'pd-musette-en-re-j-s-bach', theme: 'Bourdon, rebond, régularité', note: '1re position seule (La3 à La5), 20 mesures.' },
+  { id: 'baltzar', group: 'discover', title: 'Prélude pour le violon · T. Baltzar', songId: 'pd-13-a-prelude-for-the-violin-t-baltzar', theme: 'Arpèges, traits baroques, croisements de cordes', note: 'Baltzar fut le premier grand virtuose du violon en Angleterre (XVIIᵉ). 1re à 3e position.' },
+  { id: 'kleine-nachtmusik', group: 'discover', title: 'Une petite musique de nuit (1er mvt) · Mozart', songId: 'pd-eine-kleine-nachtmusik-1st-movement-w-a-mozart', theme: 'Énergie classique, détaché, clarté', note: 'Très célèbre mais long (192 mesures). 1re à 3e position, une note plus haute : version « Jusqu’en 3e position ».' },
+  { id: 'aase', group: 'discover', title: 'La mort d’Aase · Grieg', songId: 'film-aase', theme: 'Son plein, nuances, lenteur', note: 'Lent, 45 mesures. Version « Jusqu’en 3e position » pour 1 ou 2 notes aiguës.' },
+  { id: 'valse-brahms', group: 'discover', title: 'Valse op. 39 n° 15 · Brahms', songId: 'pd-valse-op-39-n-15-j-brahms', theme: 'Tendresse, legato, rubato léger', note: '44 mesures. Monte jusqu’au Sol♯6 : version « Jusqu’en 3e position ».' },
   { id: 'air-bach', group: 'idea', title: 'Air (sur la corde de sol) · Bach', songId: 'pd-air-on-the-g-string-j-s-bach', theme: 'Archet long, vibrato, phrasé', note: '1re position (un Do6 en extension).' },
   { id: 'largo-hiver', group: 'idea', title: 'L’Hiver, II. Largo · Vivaldi', songId: 'vivaldi-winter-ii', theme: 'Chanter au-dessus de l’accompagnement', note: '1re à 3e position, court : à coupler avec le Largo du Printemps.' },
   { id: 'largo-printemps', group: 'idea', title: 'Le Printemps, II. Largo · Vivaldi', songId: 'vivaldi-spring-ii', theme: 'Son, notes longues', note: 'Très lent, 1re à 3e position.' },

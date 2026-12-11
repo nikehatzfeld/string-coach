@@ -30,6 +30,8 @@ export interface AcademyState {
   /** Morceaux travaillés (les plus récents d'abord). */
   pieces: string[];
   minutes: 15 | 20 | 30 | 45;
+  /** Leçons terminées (ids de lessons.ts). */
+  lessons?: string[];
   updatedAt: number;
 }
 
@@ -281,5 +283,5 @@ export function mergeAcademy(a?: AcademyState, b?: AcademyState): AcademyState |
     .slice(-500);
   const bestBpm = { ...b.bestBpm };
   for (const [k, v] of Object.entries(a.bestBpm)) bestBpm[k] = Math.max(v, bestBpm[k] ?? 0);
-  return { ...newer, attempts, bestBpm, placed: Math.max(a.placed ?? 0, b.placed ?? 0) || undefined, pieces: [...new Set([...newer.pieces, ...a.pieces, ...b.pieces])].slice(0, 12) };
+  return { ...newer, attempts, bestBpm, placed: Math.max(a.placed ?? 0, b.placed ?? 0) || undefined, pieces: [...new Set([...newer.pieces, ...a.pieces, ...b.pieces])].slice(0, 12), lessons: [...new Set([...(a.lessons ?? []), ...(b.lessons ?? [])])] };
 }

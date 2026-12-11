@@ -846,3 +846,36 @@ details[open].badges-strip > summary h2::after, details[open].files-box > summar
 .badge.on, .badge-new { background: rgba(233, 162, 59, 0.1); border-color: rgba(233, 162, 59, 0.4); }
 .xp-fill, .session-bar div { background: var(--accent); }
 .card .full-badge { background: var(--panel-2); color: var(--muted); }
+
+/* ===== Leçons du parcours violon ===== */
+.lesson-next { display: grid; gap: 0.2rem; width: 100%; text-align: left; padding: 0.9rem 1.1rem; background: var(--panel); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border)); border-radius: var(--radius); margin-bottom: 0.7rem; }
+.lesson-next .ln-k { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); font-weight: 600; }
+.lesson-next strong { font-size: 1.05rem; }
+.lesson-mods { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0.5rem; }
+.lesson-mod { display: flex; gap: 0.7rem; align-items: center; text-align: left; padding: 0.65rem 0.8rem; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; }
+.lesson-mod > span:last-child { display: grid; gap: 0.1rem; }
+.lesson-mod .muted { font-size: 0.82rem; }
+.lesson-mod.ok { border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+.lm-icon { font-size: 1.4rem; }
+.lesson-tabs { justify-content: flex-start; }
+.lesson-tabs .chip.on { background: var(--panel-2); border-color: var(--accent); color: var(--text); }
+.lesson { max-width: 760px; }
+.lesson h2 { font-size: 1.05rem; margin: 1.3rem 0 0.5rem; }
+.lesson-intro { font-size: 1.08rem; line-height: 1.55; margin: 0.2rem 0 0.4rem; }
+.lesson-steps { padding-left: 1.3rem; display: grid; gap: 0.55rem; line-height: 1.5; }
+.lesson-steps li::marker { color: var(--accent); font-weight: 700; }
+.lesson-checks { display: grid; gap: 0.4rem; }
+.lesson-checks label { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.5rem 0.7rem; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
+.lesson-checks input { margin-top: 0.25rem; accent-color: var(--ok); }
+.lesson-mistakes { padding-left: 1.2rem; display: grid; gap: 0.4rem; line-height: 1.45; }
+.lesson-fact { margin: 1.1rem 0; padding: 0.8rem 1rem; border-left: 3px solid var(--accent); background: var(--panel); border-radius: 0 10px 10px 0; line-height: 1.5; }
+.quiz { padding: 0.7rem 0.9rem; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; margin-bottom: 0.5rem; }
+.quiz p { margin: 0 0 0.5rem; }
+.quiz-opts { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.quiz .chip.good { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 18%, var(--panel)); }
+.quiz .chip.bad { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 16%, var(--panel)); }
+.quiz-why { margin: 0.5rem 0 0; }
+.lesson-end { margin-top: 1.3rem; flex-wrap: wrap; gap: 0.5rem; }
+/* Registre : un seul bouton plein par écran, les « Travailler » restent discrets. */
+button.primary[data-todo-open] { background: transparent; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); box-shadow: none; }
+button.primary[data-todo-open]:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
