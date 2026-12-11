@@ -118,12 +118,12 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
         <button id="bpmReset" class="ghost more" title="Tempo d'origine">↺</button>
       </div>
       <select id="section" aria-label="Partie à travailler" hidden></select>
-      <span id="rangeBox" class="range-box" hidden>mes. <input id="rFrom" type="number" min="1" inputmode="numeric" aria-label="Première mesure" /> à <input id="rTo" type="number" min="1" inputmode="numeric" aria-label="Dernière mesure" /> <button id="rOk" class="primary" title="Travailler ces mesures en boucle">🔁</button></span>
+      <span id="rangeBox" class="range-box" hidden>mes. <input id="rFrom" type="number" min="1" inputmode="numeric" aria-label="Première mesure" /> à <input id="rTo" type="number" min="1" inputmode="numeric" aria-label="Dernière mesure" /> <button id="rOnce" title="Écouter ce passage une fois">▶ Une fois</button> <button id="rOk" class="primary" title="Travailler ces mesures en boucle">🔁 En boucle</button></span>
  ${inst.id === 'guitar' && source.kind === 'library' && chartFromSong(source.song) ? '<button id="chordsBtn" title="Jouer les accords du morceau (grattage, capo, micro)">🎸 Accords</button>' : ''}
       ${source.kind === 'library' ? `<button id="todoBtn" class="more" aria-pressed="${inTodo(source.song.id)}" title="Ajouter au registre « À faire » de l’accueil">📋 À faire</button>` : ''}
-      <button id="voiceBtn" class="more" aria-pressed="false" title="Commandes vocales (mains libres)">🗣 Voix</button>
+      <button id="voiceBtn" aria-pressed="false" title="Commandes vocales : « joue », « pause », « reprends », « stop », « recommence », « boucle », « plus vite », « moins vite »">🗣 Commandes vocales</button>
       <button id="moreBtn" class="ghost more-btn" aria-expanded="false" aria-label="Plus de réglages">⚙</button>
-      <button id="loop" class="only-live more" aria-pressed="false">Boucle</button>
+      <button id="loop" class="only-live" aria-pressed="false" title="Écouter en boucle (le morceau ou le passage choisi)">🔁 En boucle</button>
       <button id="metro" class="only-live more" aria-pressed="false">Métronome</button>
       <button id="countin" class="only-live more" aria-pressed="false">Décompte</button>
       ${personal ? `<span id="musicInfo" class="music-info">${source.kind === 'library' && source.song.audio ? '⏳ Instru…' : '🔇 Pas d’instru enregistrée pour ce morceau : retranscris-le depuis le mp3 (stéréo) pour avoir la musique.'}</span>` : ''}
@@ -295,6 +295,18 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     }
     return [bar, Math.min(barCount - 1, bar + 3)];
   }
+  /** Écoute un passage une seule fois (mode écoute), sans boucle. */
+  function playBarsOnce(first: number, last: number) {
+    first = Math.max(0, Math.min(barCount - 1, first));
+    last = Math.max(first, Math.min(barCount - 1, last));
+    section = { name: `Mesures ${first + 1}-${last + 1}`, first, last };
+    fillSections();
+    $('rangeBox').hidden = true;
+    if (api.isLooping) $('loop').click();
+    if (mode !== 'live') setMode('live');
+    applySection();
+    api.play();
+  }
   /** Travaille une plage de mesures en boucle, dans tous les modes. */
   function loopBars(first: number, last: number) {
     first = Math.max(0, Math.min(barCount - 1, first));
@@ -329,6 +341,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     applySection();
     setMode(mode);
   });
+  $('rOnce').addEventListener('click', () => playBarsOnce(Number($<HTMLInputElement>('rFrom').value) - 1, Number($<HTMLInputElement>('rTo').value) - 1));
   $('rOk').addEventListener('click', () => loopBars(Number($<HTMLInputElement>('rFrom').value) - 1, Number($<HTMLInputElement>('rTo').value) - 1));
   ['rFrom', 'rTo'].forEach((id) => $(id).addEventListener('keydown', (e) => (e as KeyboardEvent).key === 'Enter' && $('rOk').click()));
 
@@ -1539,6 +1552,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
         if (mode === 'live') api.play();
         else if (mode === 'step') !mic && $('micBtn').click();
         else if (!gameRunning) startGame();
+        else api.play();
         break;
       case 'stop':
         if (mode === 'live') api.stop();
@@ -1546,7 +1560,8 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
         else stopGame(false);
         break;
       case 'pause':
-        api.pause();
+        if (mode === 'step') stopMic();
+        else api.pause();
         break;
       case 'next':
         if (mode === 'step') skip();
@@ -1608,7 +1623,10 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     prefs.voice = on;
     savePrefs();
     $('voiceBtn').setAttribute('aria-pressed', String(on));
-    if (on) startVoice(onVoice, voiceMsg);
+    if (on) {
+      startVoice(onVoice, voiceMsg);
+      voiceMsg('🗣 À l’écoute. Dis : « joue », « pause », « reprends », « stop » ou « termine », « recommence », « boucle », « plus vite », « moins vite », « tempo 80 », « partie 2 ».', true);
+    }
     else {
       stopVoice();
       const el = document.getElementById('voiceMsg');
