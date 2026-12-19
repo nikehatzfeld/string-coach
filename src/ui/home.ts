@@ -366,7 +366,7 @@ function bindVault(app: HTMLElement, v: VaultState, open: OpenFn, rerender: () =
 }
 
 /** Guitare : genres mis en avant (puces au-dessus de la grille) et ordre d'affichage. */
-const GUITAR_GENRES = ['Rock & riffs', 'Blues', 'Folk & monde', 'Cinéma & TV', 'Gospel & jazz', 'Classique', 'Noël', 'Comptines'];
+const GUITAR_GENRES = ['Rock & riffs', 'Blues', 'Folk & monde', 'Gospel & jazz', 'Chanson française', 'Noël', 'Comptines', 'Guitare classique'];
 const guitarRank = (style: string) => {
   const i = GUITAR_GENRES.indexOf(style);
   return i >= 0 ? i : style === 'Chants & cantiques' || style === 'Exercices' || style === 'Gammes & arpèges' ? 99 : 50;

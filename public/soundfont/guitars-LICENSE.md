@@ -12,3 +12,7 @@ Sources d'origine indiquées par le projet :
 
 Modifications : découpe, fondu de sortie, rééchantillonnage à 32 kHz, encodage Ogg Vorbis ;
 sons « saturé », « distorsion » et « étouffé » dérivés de la guitare électrique claire (saturation et filtrage).
+
+## Notes de référence de l'accordeur (public/tuner/guitar-*.mp3)
+
+Extraits des mêmes échantillons de guitare acoustique (University of Iowa MIS via tonejs-instruments, CC BY 3.0), normalisés et réencodés en mp3.
