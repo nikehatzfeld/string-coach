@@ -6,6 +6,8 @@ export interface Prefs {
   instrument: InstrumentId;
   /** Affichage par instrument : au violon, la partition avec doigtés est plus claire que la tablature en demi-tons. */
   views: Record<InstrumentId, ViewMode>;
+  /** Guitare : tablature de la mélodie (notes) ou des accords (diagrammes + grattage). */
+  guitarView: 'notes' | 'chords';
   tolerance: number;
   speed: number;
   /** Tempo choisi par morceau (BPM). */
@@ -53,6 +55,7 @@ const KEY = 'string-coach:prefs';
 const DEFAULTS: Prefs = {
   instrument: 'violin',
   views: { violin: 'score', guitar: 'score-tab', recorder: 'score', voice: 'score' },
+  guitarView: 'notes',
   tolerance: 35,
   speed: 1,
   bpmBySong: {},

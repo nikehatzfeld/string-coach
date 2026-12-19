@@ -34,6 +34,17 @@ export class ScoreView {
     for (const el of [E.ScoreTitle, E.ScoreSubTitle, E.ScoreArtist, E.ScoreAlbum, E.ScoreWords, E.ScoreMusic, E.ScoreWordsAndMusic, E.ScoreCopyright, E.GuitarTuning])
       this.api.settings.notation.elements.set(el, false);
     this.api.updateSettings();
+    // Vraies guitares enregistrées (nylon, acier, électrique, saturée, basse) par-dessus la banque générale :
+    // la dernière banque chargée l'emporte pour les mêmes presets.
+    let guitars = false;
+    this.api.soundFontLoaded.on(() => {
+      if (guitars) return;
+      guitars = true;
+      fetch(`${import.meta.env.BASE_URL}soundfont/guitars.sf3`)
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+        .then((buf) => this.api.loadSoundFont(new Uint8Array(buf), true))
+        .catch(() => {});
+    });
     if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) (window as unknown as { __at: unknown }).__at = this.api;
     this.api.scoreLoaded.on((score) => {
       this.beats = [];

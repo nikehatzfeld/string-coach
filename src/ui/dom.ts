@@ -27,6 +27,7 @@ export const STYLE_LOOK: Record<string, { icon: string; hue: number }> = {
   'Années 80': { icon: '📼', hue: 310 },
   'Années 90': { icon: '💿', hue: 190 },
   'Pop & rock': { icon: '🎸', hue: 15 },
+  'Rock & riffs': { icon: '🤘', hue: 0 },
   'Variété française': { icon: '🥖', hue: 230 },
   'Rap US': { icon: '🎤', hue: 50 },
   'Rap français': { icon: '🗼', hue: 260 },

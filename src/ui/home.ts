@@ -48,6 +48,9 @@ export async function renderHome(app: HTMLElement, open: OpenFn, onCourse: () =>
   const ALL = [...userSongs(), ...LIBRARY];
   const personal = userSongs();
   const mine = ALL.filter((s) => songFor(s, prefs.instrument) && !isPersonal(s));
+  const guitar = prefs.instrument === 'guitar';
+  // Style choisi pour un autre instrument (ex. « Rap US » puis Guitare) : on l'oublie plutôt que d'afficher 0 morceau.
+  if (filters.style && !mine.some((s) => s.style === filters.style)) filters.style = null;
   const songs = mine.filter(
     (s) =>
       (!filters.style || s.style === filters.style) &&
@@ -56,6 +59,8 @@ export async function renderHome(app: HTMLElement, open: OpenFn, onCourse: () =>
       (!filters.famous || !!s.famous) &&
       (!filters.search || `${s.title} ${s.composer}`.toLowerCase().includes(filters.search.toLowerCase())),
   );
+  // Guitare : rock, blues, folk et films d'abord ; cantiques et exercices en dernier.
+  if (guitar) songs.sort((a, b) => guitarRank(a.style) - guitarRank(b.style));
   const todos = todoList();
   const todoOpen = todos.filter((x) => x.status !== 'done').length;
   const view = currentView(todos.length > 0);
@@ -94,7 +99,7 @@ export async function renderHome(app: HTMLElement, open: OpenFn, onCourse: () =>
         return `<section>
           <div class="lib-bar">
             <input id="search" type="search" placeholder="🔎 Rechercher" value="${esc(filters.search)}" />
-            <select id="styleSel" aria-label="Style"><option value="">🎼 Tous les styles</option>${styleChips(mine, prefs.instrument === 'voice')
+            <select id="styleSel" aria-label="Style"><option value="">🎼 Tous les styles</option>${styleChips(mine, prefs.instrument === 'voice', guitar)
               .filter(([, n]) => n)
               .map(([st, n]) => `<option value="${esc(st)}" ${filters.style === st ? 'selected' : ''}>${STYLE_LOOK[st]?.icon ?? ''} ${esc(st)} (${n})</option>`)
               .join('')}</select>
@@ -103,6 +108,7 @@ export async function renderHome(app: HTMLElement, open: OpenFn, onCourse: () =>
             <span class="count">${songs.length} morceau${songs.length > 1 ? 'x' : ''}</span>
             ${filtered ? '<button class="chip reset-filters" data-reset>✕ Effacer les filtres</button>' : ''}
           </div>
+          ${guitar ? `<div class="genre-chips" role="group" aria-label="Genres guitare">${GUITAR_GENRES.filter((g) => mine.some((s) => s.style === g)).map((g) => `<button class="chip ${filters.style === g ? 'on' : ''}" data-genre="${esc(g)}">${STYLE_LOOK[g]?.icon ?? ''} ${esc(g)} <small>${mine.filter((s) => s.style === g).length}</small></button>`).join('')}</div>` : ''}
           <div class="grid">${songs.map((s) => songCard(s)).join('')}</div>
         </section>`;
     }
@@ -164,6 +170,10 @@ export async function renderHome(app: HTMLElement, open: OpenFn, onCourse: () =>
   });
   app.querySelector<HTMLSelectElement>('#styleSel')?.addEventListener('change', (e) => {
     filters.style = (e.target as HTMLSelectElement).value || null;
+    rerender();
+  });
+  on(app, '[data-genre]', 'click', (b) => {
+    filters.style = filters.style === b.dataset.genre ? null : b.dataset.genre!;
     rerender();
   });
   on(app, '[data-reset]', 'click', () => {
@@ -355,11 +365,22 @@ function bindVault(app: HTMLElement, v: VaultState, open: OpenFn, rerender: () =
   });
 }
 
-/** Filtres de styles : ceux de l'instrument (avec le nombre de morceaux) ; pour la voix, tous les genres chantés en tête. */
-function styleChips(songs: Song[], voice: boolean): [string, number][] {
+/** Guitare : genres mis en avant (puces au-dessus de la grille) et ordre d'affichage. */
+const GUITAR_GENRES = ['Rock & riffs', 'Blues', 'Folk & monde', 'Cinéma & TV', 'Gospel & jazz', 'Classique', 'Noël', 'Comptines'];
+const guitarRank = (style: string) => {
+  const i = GUITAR_GENRES.indexOf(style);
+  return i >= 0 ? i : style === 'Chants & cantiques' || style === 'Exercices' || style === 'Gammes & arpèges' ? 99 : 50;
+};
+
+/** Filtres de styles : ceux de l'instrument (avec le nombre de morceaux) ; pour la voix, tous les genres chantés en tête ; pour la guitare, rock et blues en tête. */
+function styleChips(songs: Song[], voice: boolean, guitar = false): [string, number][] {
   const count = new Map<string, number>();
   for (const s of songs) count.set(s.style, (count.get(s.style) ?? 0) + 1);
-  const order: string[] = voice ? [...VOCAL_GENRES, ...STYLE_ORDER.filter((s) => !(VOCAL_GENRES as readonly string[]).includes(s))] : [...STYLE_ORDER];
+  const order: string[] = voice
+    ? [...VOCAL_GENRES, ...STYLE_ORDER.filter((s) => !(VOCAL_GENRES as readonly string[]).includes(s))]
+    : guitar
+      ? [...STYLE_ORDER].sort((a, b) => guitarRank(a) - guitarRank(b))
+      : [...STYLE_ORDER];
   return order.filter((s) => count.get(s) || (voice && (VOCAL_GENRES as readonly string[]).includes(s))).map((s) => [s, count.get(s) ?? 0]);
 }
 
