@@ -51,7 +51,7 @@ import * as alphaTab from '@coderline/alphatab';
 alphaTab.Logger.logLevel = alphaTab.LogLevel.None;
 describe('tablature d’accords de toute la bibliothèque guitare', () => {
   const list = LIBRARY.filter((s) => songFor(s, 'guitar') && !s.tex).map((s) => ({ s, tex: chordsToAlphaTex(s) })).filter((x) => x.tex);
-  it('beaucoup de morceaux ont leurs accords', () => expect(list.length).toBeGreaterThan(80));
+  it('beaucoup de morceaux ont leurs accords', () => expect(list.length).toBeGreaterThan(60));
   it('chaque tablature se charge, mesures complètes et alignées', () => {
     for (const { s, tex } of list) {
       const score = alphaTab.importer.ScoreLoader.loadAlphaTex(tex!);

@@ -331,7 +331,8 @@ const FAMOUS: [string, boolean][] = [
   ['la-marseillaise', false],
 ];
 
-const GUITAR_CLASSICAL: Song[] = PD_GUITAR as unknown as Song[];
+// Vraies pièces pour guitare (Sor, Giuliani, Carcassi…) : rangées à part, jamais mélangées au classique des autres instruments.
+const GUITAR_CLASSICAL: Song[] = (PD_GUITAR as unknown as Song[]).map((s) => ({ ...s, style: 'Guitare classique' as Song['style'] }));
 const BASE: Song[] = [...[...CORE, ...KIDS, ...CLASSICAL_MORE, ...CHRISTMAS, ...FOLK_WORLD].filter(keepShort), ...FULL, ...GUITAR_ROCK, ...GUITAR_CLASSICAL, ...RAP_ORIGINALS];
 const famousIds = new Map(FAMOUS);
 const EASY: Song[] = [];
@@ -361,29 +362,37 @@ export function songFor(song: Song, inst: InstrumentId): boolean {
   // Morceaux personnels (transcriptions, imports JSON / MIDI) : jouables à tous les instruments, quel que
   // soit l'instrument choisi à l'import (y compris ceux déjà enregistrés).
   if (isPersonal(song)) return true;
-  if (song.instruments) return song.instruments.includes(inst);
+  if (song.instruments) return song.instruments.includes(inst) && (inst !== 'guitar' || guitarOk(song));
   const ex = song as Song & { only?: InstrumentId };
   if (ex.only) return ex.only === inst;
   if (song.id.endsWith('~facile')) {
     const orig = BY_ID.get(song.id.replace('~facile', ''));
-    // Les versions faciles servent aussi à la guitare (mélodie simplifiée).
-    return inst === 'guitar' || (orig ? songFor(orig, inst) : true);
+    if (inst === 'guitar') return guitarOk(song);
+    return orig ? songFor(orig, inst) : true;
   }
   // Voix : les chansons qui ont des paroles ; pour les genres chantés (rap…), aussi les instrus seules (grille d'accords).
   if (inst === 'voice') return !!lyricsOf(song) || !!song.audio || !!song.timedLyrics?.length || (!!song.chords && (VOCAL_GENRES as readonly string[]).includes(song.style));
   // Violon : classique, airs traditionnels, Noël, comptines, musiques de films (pas de chansons ni de cantiques).
   if (inst === 'violin') return !DUPLICATE.has(song.id) && (VIOLIN_STYLES.has(song.style) || (song.style === 'Chants & cantiques' && !!song.famous));
+  // Guitare : uniquement ce qui se joue vraiment à la guitare : pièces pour guitare, et chansons / folk / blues /
+  // Noël… avec leurs accords (pour la tablature d'accords). Pas de classique de violon, de cantiques ni d'exercices de violon.
+  if (inst === 'guitar') return guitarOk(song);
   if (FOR_ALL.has(song.style)) return true;
   const o = song.origin;
   switch (inst) {
     case 'recorder':
       return !o || ['Flute', 'Recorder', 'Oboe', 'Clarinet', 'Voice', 'Piano'].includes(o);
-    case 'guitar':
-      // Classique : seulement les mélodies faciles écrites pour les méthodes (pas les pièces de concert).
-      return !o && song.level <= 2;
   }
+  return false;
 }
 const BY_ID = new Map(LIBRARY.map((s) => [s.id, s]));
+function guitarOk(song: Song): boolean {
+  if (song.style === 'Guitare classique') return true;
+  if (!GUITAR_STYLES.has(song.style) || DUPLICATE.has(song.id)) return false;
+  if (song.id.startsWith('pd-') && song.style === 'Folk & monde' && !/traditionnel/i.test(song.composer)) return false;
+  return /@\S/.test(song.notation) || !!song.chords;
+}
+const GUITAR_STYLES = new Set(['Rock & riffs', 'Blues', 'Folk & monde', 'Gospel & jazz', 'Noël', 'Comptines', 'Chanson française', 'Fêtes', 'Pop & rock', 'Années 80', 'Années 90', 'Variété française', 'Reggae', 'Mes morceaux']);
 const VIOLIN_STYLES = new Set(['Classique', 'Folk & monde', 'Noël', 'Comptines', 'Cinéma & TV', 'Gammes & arpèges', 'Exercices', 'Mes morceaux']);
 /** Doublons (même titre et compositeur, apostrophes et casse ignorées) : on garde le premier. */
 const DUPLICATE = (() => {

@@ -29,6 +29,7 @@ export const STYLE_ORDER = [
   'Gospel & jazz',
   'Blues',
   'Rock & riffs',
+  'Guitare classique',
   'Fêtes',
   'Gammes & arpèges',
   'Exercices',
