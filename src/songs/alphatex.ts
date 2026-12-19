@@ -4,6 +4,7 @@ import { backingKindFor, backingTracks, hasChords, type BackingKind } from './ba
 import { parseNotation, type ParsedBar } from './notation';
 import { lyricsOf, lyricSyllables } from './lyrics';
 import { harmonize, needsHarmony } from './harmonize';
+import { chordDefinitions, chordsOf } from './guitar-tex';
 
 export const STYLE_ORDER = [
   'Raps originaux',
@@ -27,6 +28,7 @@ export const STYLE_ORDER = [
   'Chants & cantiques',
   'Gospel & jazz',
   'Blues',
+  'Rock & riffs',
   'Fêtes',
   'Gammes & arpèges',
   'Exercices',
@@ -109,7 +111,7 @@ export function songHasBacking(song: Song): boolean {
 }
 
 /** Accords de l'accompagnement : ceux notés, sinon harmonisation automatique (pas pour les exercices). */
-function backingBars(song: Song, bars: ParsedBar[]): ParsedBar[] | null {
+export function backingBars(song: Song, bars: ParsedBar[]): ParsedBar[] | null {
   if (song.backing === false) return null;
   if (!needsHarmony(bars)) return hasChords(bars) ? bars : null;
   if (song.style === 'Exercices' || song.style === 'Gammes & arpèges' || song.id.startsWith('ex-') || song.id.startsWith('tx-')) return hasChords(bars) ? bars : null;
@@ -196,6 +198,8 @@ export function songToAlphaTex(song: Song, inst: Instrument, opts: { backing?: b
     `\\staff {score tabs}`,
     `\\instrument ${inst.alphaTexInstrument}`,
     `\\tuning (${inst.tuningNames.join(' ')})`,
+    // Guitare : diagrammes des accords du morceau (en tête et au-dessus des changements d'accord).
+    ...(inst.id === 'guitar' ? chordDefinitions(chordsOf(bars)) : []),
   ].join('\n');
 
   // Doigtés et positions calculés sur toute la mélodie (les liaisons gardent la note précédente).
@@ -277,7 +281,8 @@ export function songToAlphaTex(song: Song, inst: Instrument, opts: { backing?: b
           const fx = effects.length ? `{${effects.join(' ')}}` : '';
           if (ev.kind === 'rest') return `r.${dur}${fx}`;
           if (ev.kind === 'tie') return `-.${string}.${dur}${fx}`;
-          const lf = p!.finger > 0 ? `{lf ${p!.finger + 1}}` : '';
+          // Guitare : la tablature donne la case, pas de numéros de doigts en plus (illisible).
+          const lf = p!.finger > 0 && inst.id !== 'guitar' ? `{lf ${p!.finger + 1}}` : '';
           return `${p!.fret}.${p!.string}${lf}.${dur}${fx}`;
         })
         .join(' '),

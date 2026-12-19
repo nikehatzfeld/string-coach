@@ -59,7 +59,8 @@ describe('affichage', () => {
           expect(b.lyrics?.length, `${song.id} : nom de note`).toBeTruthy();
           for (const n of b.notes) {
             if (n.isTieDestination) continue;
-            if (n.fret === 0) expect(n.leftHandFinger).toBeLessThan(1);
+            // Guitare : la tablature suffit, pas de numéros de doigts.
+            if (n.fret === 0 || inst.id === 'guitar') expect(n.leftHandFinger).toBeLessThan(1);
             else expect([1, 2, 3, 4], `${song.id} ${inst.id}`).toContain(n.leftHandFinger);
           }
         }

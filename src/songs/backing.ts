@@ -47,10 +47,11 @@ function bassNote(c: ChordShape, fifth = false): number {
   return n;
 }
 
-export type BackingKind = 'band' | 'strings' | 'beat';
+export type BackingKind = 'band' | 'strings' | 'beat' | 'rock';
 
 /** Style d'accompagnement selon le genre du morceau. */
 export function backingKindFor(style: string): BackingKind {
+  if (style === 'Rock & riffs') return 'rock';
   if (['Raps originaux', 'Rap US', 'Rap français', 'R&B & soul', 'Électro & dance'].includes(style)) return 'beat';
   return ['Folk & monde', 'Gospel & jazz', 'Blues', 'Fêtes', 'Pop & rock', 'Années 80', 'Années 90', 'Variété française', 'Reggae'].includes(style) ? 'band' : 'strings';
 }
@@ -96,6 +97,10 @@ export function backingTracks(bars: ParsedBar[], timeSignature: [number, number]
   const pulseTex = compound ? '4{d}' : '4';
   const grid = chordsByPulse(bars, pulse, barLen);
   const pulses = grid[0]?.length ?? 0;
+  if (kind === 'rock') {
+    if (!compound && pulses === 4) return rockTracks(grid);
+    kind = 'band';
+  }
 
   // Accords : un accord par temps (guitare), ou tenu toute la mesure (cordes).
   const chordBars = grid.map((row) => {
@@ -257,6 +262,41 @@ function beatTracks(bars: ParsedBar[]): string {
     `\\track "Rhodes" \\staff {score} \\instrument electricpiano1\n${keys.join(' |\n')}`,
     `\\track "Nappe" \\staff {score} \\instrument pad2warm\n${pad.join(' |\n')}`,
     `\\track "Basse" \\staff {score} \\instrument synthbass1\n${bass.join(' |\n')}`,
+    `\\track "Batterie" \\instrument percussion \\staff {score}\n${drums.join(' |\n')}`,
+  ].join('\n');
+}
+
+/**
+ * Groupe rock (4/4) : guitare saturée en power chords et croches, basse électrique en croches,
+ * batterie (grosse caisse 1 et 3, caisse claire 2 et 4, charleston en croches, cymbale toutes les 4 mesures).
+ */
+function rockTracks(grid: (ChordShape | null)[][]): string {
+  const power = (c: ChordShape) => {
+    let r = 40 + c.root; // Mi2…Ré♯3
+    if (r > 47) r -= 12;
+    if (r < 40) r += 12;
+    return [r + 12, r + 19, r + 24]; // une octave au-dessus de la basse
+  };
+  const gtr = grid.map((row) => row.map((c) => (c ? `(${power(c).map(texNote).join(' ')}).8 (${power(c).map(texNote).join(' ')}).8` : 'r.4')).join(' '));
+  const bass = grid.map((row) => row.map((c) => (c ? `${texNote(bassNote(c))}.8 ${texNote(bassNote(c))}.8` : 'r.4')).join(' '));
+  const KICK = 36;
+  const SNARE = 38;
+  const HAT = 42;
+  const CRASH = 49;
+  const drums = grid.map((row, b) => {
+    if (!row.some(Boolean)) return row.map(() => 'r.4').join(' ');
+    return row
+      .map((_, i) => {
+        const main = i % 2 === 0 ? [KICK, HAT] : [SNARE, HAT];
+        if (i === 0 && b % 4 === 0) main.push(CRASH);
+        const off = i === 3 && b % 4 === 3 ? [KICK, HAT] : [HAT];
+        return `(${main.join(' ')}).8 (${off.join(' ')}).8`;
+      })
+      .join(' ');
+  });
+  return [
+    `\\track "Guitare rythmique" \\staff {score} \\instrument overdrivenguitar\n${gtr.join(' |\n')}`,
+    `\\track "Basse" \\staff {score} \\instrument electricbassfinger\n${bass.join(' |\n')}`,
     `\\track "Batterie" \\instrument percussion \\staff {score}\n${drums.join(' |\n')}`,
   ].join('\n');
 }

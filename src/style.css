@@ -879,3 +879,16 @@ details[open].badges-strip > summary h2::after, details[open].files-box > summar
 /* Registre : un seul bouton plein par écran, les « Travailler » restent discrets. */
 button.primary[data-todo-open] { background: transparent; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); box-shadow: none; }
 button.primary[data-todo-open]:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+
+/* Guitare : choix Notes / Accords, bien visible sous le titre. */
+.ptitle .gview { margin-top: 0.3rem; }
+.ptitle .gview button { min-height: 34px; padding: 0.25em 0.8em; font-size: 0.92rem; }
+.gchords [data-mode="step"], .gchords [data-mode="game"] { opacity: 0.45; }
+.ptitle .gview { display: inline-flex; width: auto; }
+.ghelp { margin: 0.3rem 1rem; font-size: 0.9rem; color: var(--muted); }
+.player:not(.gchords) .ghelp { display: none; }
+/* Guitare : genres en accès direct */
+.genre-chips { display: flex; flex-wrap: wrap; gap: 0.45rem; margin: -0.2rem 0 0.9rem; }
+.genre-chips .chip small { opacity: 0.6; margin-left: 0.25rem; }
+.genre-chips .chip.on { background: var(--panel-2); border-color: var(--accent); }
+@media (max-width: 640px) { .ghelp { font-size: 0.78rem; margin: 0.2rem 0.6rem; } }

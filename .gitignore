@@ -12,3 +12,4 @@ vault-src/
 *.gpx
 *.mxl
 *.musicxml
+__pycache__/

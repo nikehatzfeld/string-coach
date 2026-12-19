@@ -33,6 +33,7 @@ import { lyricsOf, lyricSyllables } from '../songs/lyrics';
 import { PitchTrace } from './voice-board';
 import { recorderTip } from '../songs/recorder';
 import { chartFromSong } from '../courses/chords-content';
+import { chordsToAlphaTex } from '../songs/guitar-tex';
 import { Fingerboard, suggestedFinger, type BoardNote } from './fingerboard';
 import { ScoreView, type ViewMode } from './score-view';
 import { byId as $, esc } from './dom';
@@ -92,15 +93,19 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   let mode: Mode = initialMode;
   let mic: MicPitchDetector | null = null;
 
+  // Guitare : choix entre tablature de la mélodie et tablature d'accords (si le morceau a des accords).
+  const gChords = inst.id === 'guitar' && source.kind === 'library' && !source.song.tex && !!chordsToAlphaTex(source.song, { backing: false, melody: false });
+  const chordView = () => gChords && prefs.guitarView === 'chords';
+  if (chordView()) mode = 'live';
   app.innerHTML = `
-    <div class="player mode-${mode} inst-${inst.id}">
+    <div class="player mode-${mode} inst-${inst.id}${chordView() ? ' gchords' : ''}">
     <header class="top player-top">
       <button id="back" class="ghost" aria-label="Retour">←</button>
       <div class="ptitle"><h1>${esc(title)}</h1>${
         personal
           ? `<select id="instSel" class="pinst" aria-label="Instrument">${(['voice', 'recorder', 'violin', 'guitar'] as const).map((id) => `<option value="${id}" ${prefs.instrument === id ? 'selected' : ''}>${INSTRUMENTS[id].icon} ${INSTRUMENTS[id].label}</option>`).join('')}</select>`
           : `<span class="pinst muted">${inst.icon} ${inst.label}</span>`
-      }${best ? `<span class="pbest">Record ${best.best.toLocaleString('fr-FR')} · ${'★'.repeat(best.stars)}${'☆'.repeat(3 - best.stars)}</span>` : ''}</div>
+      }${gChords ? `<div class="seg gview" role="group" aria-label="Tablature"><button data-gview="notes" aria-pressed="${prefs.guitarView !== 'chords'}" title="Tablature de la mélodie : chaque note, corde et case">🎵 Notes</button><button data-gview="chords" aria-pressed="${prefs.guitarView === 'chords'}" title="Tablature d'accords : diagrammes, accords grattés ↓ ↑">🎸 Accords</button></div>` : ''}${best ? `<span class="pbest">Record ${best.best.toLocaleString('fr-FR')} · ${'★'.repeat(best.stars)}${'☆'.repeat(3 - best.stars)}</span>` : ''}</div>
       <div class="seg modes" role="group" aria-label="Mode">
         <button data-mode="live">🎧 Écoute</button>
         <button data-mode="step">🎯 Pas à pas</button>
@@ -119,7 +124,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       </div>
       <select id="section" aria-label="Partie à travailler" hidden></select>
       <span id="rangeBox" class="range-box" hidden>mes. <input id="rFrom" type="number" min="1" inputmode="numeric" aria-label="Première mesure" /> à <input id="rTo" type="number" min="1" inputmode="numeric" aria-label="Dernière mesure" /> <button id="rOnce" title="Écouter ce passage une fois">▶ Une fois</button> <button id="rOk" class="primary" title="Travailler ces mesures en boucle">🔁 En boucle</button></span>
- ${inst.id === 'guitar' && source.kind === 'library' && chartFromSong(source.song) ? '<button id="chordsBtn" title="Jouer les accords du morceau (grattage, capo, micro)">🎸 Accords</button>' : ''}
+ ${inst.id === 'guitar' && source.kind === 'library' && chartFromSong(source.song) ? '<button id="chordsBtn" title="S’entraîner aux accords du morceau au micro (grattage, capo)">🎤 Entraînement accords</button>' : ''}
       ${source.kind === 'library' ? `<button id="todoBtn" class="more" aria-pressed="${inTodo(source.song.id)}" title="Ajouter au registre « À faire » de l’accueil">📋 À faire</button>` : ''}
       <button id="voiceBtn" aria-pressed="false" title="Commandes vocales : « joue », « pause », « reprends », « stop », « recommence », « boucle », « plus vite », « moins vite »">🗣 Commandes vocales</button>
       <button id="moreBtn" class="ghost more-btn" aria-expanded="false" aria-label="Plus de réglages">⚙</button>
@@ -210,12 +215,18 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     </section>
     <div id="scroll" class="score-scroll no-game"><div id="score"></div></div>
     <p id="status" class="status">Chargement…</p>
+    ${gChords ? '<p class="ghelp">🎸 Tablature d’accords : forme de chaque accord en haut (× = corde muette, ○ = corde à vide, chiffres = cases). <strong>⊓</strong> = gratte vers le bas, <strong>V</strong> = vers le haut. Lance ▶ Lecture et gratte avec la musique.</p>' : ''}
     ${source.kind === 'library' && source.song.source ? `<p class="credit">Partition : <a href="${esc(source.song.source.url)}" target="_blank" rel="noopener">Mutopia Project</a> · ${esc(source.song.source.license)} · mélodie extraite automatiquement</p>` : ''}
     </div>`;
 
   const root = app.querySelector<HTMLElement>('.player')!;
   const v = new ScoreView($('score'), $('scroll'));
   const api = v.api;
+  // Guitare : les diagrammes d'accords sont au-dessus de la 1re ligne ; le défilement automatique les garde visibles.
+  if (inst.id === 'guitar') {
+    api.settings.player.scrollOffsetY = -170;
+    api.updateSettings();
+  }
   const playBtn = $<HTMLButtonElement>('play');
   const stopBtn = $<HTMLButtonElement>('stop');
   const viewSel = $<HTMLSelectElement>('viewMode');
@@ -232,7 +243,8 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   api.renderFinished.on(() => {
     if (firstRender) {
       firstRender = false;
-      if (prefs.views[inst.id] !== 'score-tab') v.setViewMode(prefs.views[inst.id]);
+      if (chordView()) v.setViewMode('tab');
+      else if (prefs.views[inst.id] !== 'score-tab') v.setViewMode(prefs.views[inst.id]);
     }
   });
   // ---------- Parties ----------
@@ -494,8 +506,9 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   });
   api.error.on((e) => ($('status').textContent = `Erreur : ${e.message}`));
 
+  const texFor = (song: Song) => (chordView() && chordsToAlphaTex(song)) || songToAlphaTex(song, inst, { keySignature: prefs.keySignatures });
   if (source.kind === 'library') {
-    v.loadTex(songToAlphaTex(source.song, inst, { keySignature: prefs.keySignatures }), [0]);
+    v.loadTex(texFor(source.song), [0]);
   } else {
     const bytes = source.data instanceof Uint8Array ? source.data : new Uint8Array(source.data);
     if (source.name.endsWith('.tex') || looksLikeAlphaTex(bytes)) v.loadTex(new TextDecoder().decode(bytes));
@@ -582,7 +595,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   $('ksBtn').addEventListener('click', () => {
     prefs.keySignatures = !prefs.keySignatures;
     savePrefs();
-    if (source.kind === 'library') v.loadTex(songToAlphaTex(source.song, inst, { keySignature: prefs.keySignatures }), [0]);
+    if (source.kind === 'library') v.loadTex(texFor(source.song), [0]);
     $('ksBtn').setAttribute('aria-pressed', String(prefs.keySignatures));
   });
   $('back').addEventListener('click', () => exit());
@@ -746,8 +759,12 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     stopGame(false);
     stopMic();
     if (m !== 'live') api.stop();
+    if (chordView() && m !== 'live') {
+      toast('En tablature d’accords : écoute et joue avec la lecture. Pour le pas à pas et le jeu au micro, passe en 🎵 Notes (ou 🎤 Entraînement accords).');
+      m = 'live';
+    }
     mode = m;
-    root.className = `player mode-${m}`;
+    root.className = `player mode-${m} inst-${inst.id}${chordView() ? ' gchords' : ''}`;
     app.querySelectorAll('[data-mode]').forEach((x) => x.setAttribute('aria-pressed', String((x as HTMLElement).dataset.mode === m)));
     api.clearPlaybackRangeHighlight();
     if (m === 'step') setupTrainer();
@@ -755,6 +772,19 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     if (m === 'live') board.show([]);
   }
   app.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode as Mode)));
+  app.querySelectorAll<HTMLButtonElement>('[data-gview]').forEach((b) =>
+    b.addEventListener('click', () => {
+      if (source.kind !== 'library') return;
+      prefs.guitarView = b.dataset.gview as 'notes' | 'chords';
+      savePrefs();
+      app.querySelectorAll('[data-gview]').forEach((x) => x.setAttribute('aria-pressed', String((x as HTMLElement).dataset.gview === prefs.guitarView)));
+      api.stop();
+      setMode('live');
+      // Accords : tablature seule ; notes : la vue choisie (partition + tablature par défaut).
+      v.loadTex(texFor(source.song), [0]);
+      v.setViewMode(chordView() ? 'tab' : prefs.views[inst.id]);
+    }),
+  );
 
   /** Indicateur micro : niveau et note entendue. */
   function showMic(r: PitchReading) {
