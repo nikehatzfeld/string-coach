@@ -392,7 +392,7 @@ function guitarOk(song: Song): boolean {
   if (song.id.startsWith('pd-') && song.style === 'Folk & monde' && !/traditionnel/i.test(song.composer)) return false;
   return /@\S/.test(song.notation) || !!song.chords;
 }
-const GUITAR_STYLES = new Set(['Rock & riffs', 'Blues', 'Folk & monde', 'Gospel & jazz', 'Noël', 'Comptines', 'Chanson française', 'Fêtes', 'Pop & rock', 'Années 80', 'Années 90', 'Variété française', 'Reggae', 'Mes morceaux']);
+const GUITAR_STYLES = new Set(['Cordes à vide', 'Rock & riffs', 'Blues', 'Folk & monde', 'Gospel & jazz', 'Noël', 'Comptines', 'Chanson française', 'Fêtes', 'Pop & rock', 'Années 80', 'Années 90', 'Variété française', 'Reggae', 'Mes morceaux']);
 const VIOLIN_STYLES = new Set(['Classique', 'Folk & monde', 'Noël', 'Comptines', 'Cinéma & TV', 'Gammes & arpèges', 'Exercices', 'Mes morceaux']);
 /** Doublons (même titre et compositeur, apostrophes et casse ignorées) : on garde le premier. */
 const DUPLICATE = (() => {

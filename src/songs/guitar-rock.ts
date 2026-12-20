@@ -10,9 +10,53 @@ import type { Song } from './alphatex';
 
 const rep = (bars: string, n: number) => Array(n).fill(bars).join(' | ');
 
-type Def = Omit<Song, 'style' | 'timeSignature' | 'instruments'> & { timeSignature?: [number, number] };
+type Def = Omit<Song, 'style' | 'timeSignature' | 'instruments'> & { timeSignature?: [number, number]; style?: string };
 
 const ROCK: Def[] = [
+  // Cordes à vide : aucun doigt à gauche, on ne pense qu'au rythme.
+  {
+    id: 'vide-tambour',
+    title: 'Tambour de rock (cordes à vide)',
+    composer: 'Original · String Coach',
+    style: 'Cordes à vide',
+    level: 1,
+    tempo: 88,
+    key: 'eminor',
+    notation: [
+      rep('E2:4@E5 E2 E2 r:4 | E2:4 E2 E2 r:4 | A2:4@A5 A2 A2 r:4 | E2:4@E5 E2 E2:2', 2),
+      rep('E2:8@E5 E2 E2:4 E2:8 E2 E2:4 | A2:8@A5 A2 A2:4 A2:8 A2 A2:4 | E2:4@E5 A2:4@A5 E2:4@E5 A2:4@A5 | E2:2@E5 r:2', 2),
+      'E2:1@E5',
+    ].join(' | '),
+  },
+  {
+    id: 'vide-galop',
+    title: 'Galop des cordes graves (cordes à vide)',
+    composer: 'Original · String Coach',
+    style: 'Cordes à vide',
+    level: 1,
+    tempo: 96,
+    key: 'eminor',
+    notation: [
+      rep('E2:4@E5 E2 A2:4@A5 A2 | D3:4@D5 D3 A2:4@A5 A2 | E2:4@E5 E2 A2:4@A5 D3:4@D5 | E2:2@E5 E2:2', 2),
+      rep('E2:8@E5 E2 E2 E2 A2:8@A5 A2 A2 A2 | D3:8@D5 D3 D3 D3 A2:8@A5 A2 A2 A2 | E2:8@E5 E2 A2:8@A5 A2 D3:8@D5 D3 A2:8@A5 A2 | E2:2@E5 r:2', 2),
+      'E2:1@E5',
+    ].join(' | '),
+  },
+  {
+    id: 'vide-escalier',
+    title: 'L’escalier des 6 cordes (cordes à vide)',
+    composer: 'Original · String Coach',
+    style: 'Cordes à vide',
+    level: 1,
+    tempo: 84,
+    key: 'eminor',
+    timeSignature: [3, 4],
+    notation: [
+      rep('E2:4@Em A2 D3 | G3:4 B3 E4 | E4:4 B3 G3 | D3:4 A2 E2', 2),
+      rep('E2:4@Em G3 B3 | A2:4 G3 B3 | D3:4 G3 E4 | E2:2. ', 2),
+      'E2:2.@Em',
+    ].join(' | '),
+  },
   {
     id: 'rock-premier-riff',
     title: 'Premier riff (rock en Mi)',
@@ -200,4 +244,4 @@ const ROCK: Def[] = [
   },
 ];
 
-export const GUITAR_ROCK: Song[] = ROCK.map((d) => ({ timeSignature: [4, 4], ...d, style: 'Rock & riffs', instruments: ['guitar'] }) as Song);
+export const GUITAR_ROCK: Song[] = ROCK.map((d) => ({ timeSignature: [4, 4], style: 'Rock & riffs', ...d, instruments: ['guitar'] }) as Song);

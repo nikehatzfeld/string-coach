@@ -76,6 +76,22 @@ export function matchChord(chroma: number[], expected: string): ChordMatch {
   return { score, best, bestScore, ok };
 }
 
+/**
+ * Version « jeu » : on veut du plaisir, pas un examen. L'accord compte si son gabarit ressort
+ * assez (micro de téléphone, harmoniques…) ou si au moins deux de ses notes dominent le spectre.
+ */
+export function chordHeardLoosely(chroma: number[], expected: string): boolean {
+  const pcs = chordPitchClasses(expected);
+  if (!pcs.length) return false;
+  if (cosine(chroma, template(pcs)) >= 0.55) return true;
+  const top = chroma
+    .map((v, i) => [v, i] as const)
+    .sort((a, b) => b[0] - a[0])
+    .slice(0, 4)
+    .map(([, i]) => i);
+  return pcs.filter((p) => top.includes(p)).length >= 2;
+}
+
 /** Écoute du micro pour les accords (spectre ~20 fois par seconde). */
 export class ChordListener {
   private ctx: AudioContext | null = null;

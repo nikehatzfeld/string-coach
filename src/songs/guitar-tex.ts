@@ -18,7 +18,7 @@ const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 /** Diagramme alphaTab d'un accord : cases de la 1re corde (Mi aigu) à la 6e. */
 /** Son de guitare selon le style : électrique saturée pour le rock, clean pour le blues, nylon pour le classique. */
 export function guitarSound(song: Pick<Song, 'style'>): string {
-  if (song.style === 'Rock & riffs') return 'overdrivenguitar';
+  if (song.style === 'Rock & riffs' || song.style === 'Cordes à vide') return 'overdrivenguitar';
   if (song.style === 'Blues') return 'electricguitarclean';
   if (song.style === 'Guitare classique') return 'acousticguitarnylon';
   return 'acousticguitarsteel';

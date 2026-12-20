@@ -51,7 +51,7 @@ export type BackingKind = 'band' | 'strings' | 'beat' | 'rock';
 
 /** Style d'accompagnement selon le genre du morceau. */
 export function backingKindFor(style: string): BackingKind {
-  if (style === 'Rock & riffs') return 'rock';
+  if (style === 'Rock & riffs' || style === 'Cordes à vide') return 'rock';
   if (['Raps originaux', 'Rap US', 'Rap français', 'R&B & soul', 'Électro & dance'].includes(style)) return 'beat';
   return ['Folk & monde', 'Gospel & jazz', 'Blues', 'Fêtes', 'Pop & rock', 'Années 80', 'Années 90', 'Variété française', 'Reggae'].includes(style) ? 'band' : 'strings';
 }

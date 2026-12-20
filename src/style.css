@@ -974,7 +974,7 @@ body.in-player .tuner-float, body.in-player .metro { right: 0.75rem; bottom: 0.7
 .game-actions #gStart.big { min-height: 44px; padding: 0.4em 1.6em; }
 .player.mode-game .g-flash { z-index: 3; top: 3.6rem; right: 1.2rem; font-size: 1.6rem; }
 /* Pendant la partie : seuls la piste et l'essentiel restent. */
-.player.mode-game.playing .toolbar, .player.mode-game.playing .game-views, .player.mode-game.playing .game-hint,
+.player.mode-game.playing .toolbar > :not(#moreBtn), .player.mode-game.playing .game-views, .player.mode-game.playing .game-hint,
 .player.mode-game.playing .game-actions label, .player.mode-game.playing .modes, .player.mode-game.playing #gGuide,
 .player.mode-game.playing #micHelp, .player.mode-game.playing #lyrics:empty { display: none !important; }
 .player.mode-game.playing .player-top { padding-top: 0.25rem; padding-bottom: 0.25rem; }
@@ -1083,3 +1083,47 @@ body.in-player .tuner-float, body.in-player .metro { right: 0.75rem; bottom: 0.7
 .game-opts .seg button { min-height: 32px; padding: 0.2em 0.7em; font-size: 0.85rem; white-space: nowrap; }
 .gpace [aria-pressed='true'] { background: var(--accent); color: #1b1300; }
 .player.mode-game.playing .game-opts { display: none; }
+
+/* ---------- Lecteur : UNE seule ligne de menu en haut ---------- */
+.player { position: relative; }
+.player-top { display: flex; flex-wrap: nowrap !important; align-items: center; gap: 0.5rem; padding: 0.35rem 0.6rem; position: relative; z-index: 30; }
+.player-top > * { flex: none; }
+.player-top .ptitle { flex: 0 1 auto !important; min-width: 0; max-width: 16rem; }
+.player-top .ptitle .pinst { display: none; }
+.player-top .toolbar { flex: 1 1 auto; min-width: 0; padding: 0; background: none; border: 0; gap: 0.35rem; flex-wrap: nowrap !important; overflow-x: auto; }
+.player-top .toolbar button, .player-top .toolbar select { min-height: 36px; padding: 0.25em 0.6em; }
+.player-top .toolbar .seg { flex: none; width: auto; padding: 2px; }
+.player-top .toolbar .seg button { min-height: 32px; font-size: 0.85rem; white-space: nowrap; }
+.player-top .toolbar #moreBtn { margin-left: auto; position: sticky; right: 0; background: var(--panel); }
+.player-top .modes button { min-height: 36px; padding: 0.25em 0.65em; font-size: 0.88rem; white-space: nowrap; }
+.player-top .game-opts { display: flex; gap: 0.35rem; padding: 0; flex: none; }
+.player.mode-game .player-top .game-opts:not(.x) { display: flex; }
+.player:not(.mode-game) .game-opts { display: none !important; }
+.player-top .bpm label { white-space: nowrap; }
+.player-top .bpm input[type='number'] { width: 3.6rem; }
+.more-panel { position: absolute; right: 0.6rem; top: calc(100% + 4px); z-index: 60; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; max-width: min(620px, 94vw); padding: 0.8rem; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5); }
+.more-panel[hidden] { display: none; }
+.more-panel label { display: flex; align-items: center; gap: 0.4rem; color: var(--muted); }
+.more-panel > * { flex: none; }
+.more-panel .pinst { display: inline-block !important; max-width: none; }
+/* Paroles en jeu : par-dessus la piste, pas une ligne de plus. */
+.player.mode-game #lyrics { position: absolute; top: 3.4rem; left: 50%; transform: translateX(-50%); z-index: 6; width: min(80%, 900px); pointer-events: none; background: none; border: 0; text-shadow: 0 2px 8px #000; }
+@media (max-width: 760px) {
+  .player-top { flex-wrap: nowrap !important; }
+  .player-top .ptitle { display: none; }
+  .player-top .gview { order: 0; }
+  .player-top .modes button { font-size: 0.78rem; padding: 0.2em 0.45em; }
+  .player-top .bpm label > :not(input) { display: none; }
+}
+.player-top #moreBtn { flex: none; min-height: 36px; }
+.player-top .toolbar #moreBtn { position: static; }
+@media (max-width: 760px) {
+  .player-top .ml { display: none; }
+  .player-top .modes button, .player-top .gpace button { padding: 0.2em 0.5em; font-size: 1rem; }
+  .player-top .gview button { font-size: 0.78rem; }
+}
+@media (max-width: 760px) {
+  .player-top .bpm { display: none; }
+  .player.mode-game .game-actions { flex-wrap: nowrap; gap: 0.35rem; }
+  .player.mode-game .game-actions button { padding: 0.3em 0.6em; font-size: 0.9rem; }
+}

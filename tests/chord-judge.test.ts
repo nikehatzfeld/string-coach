@@ -15,7 +15,7 @@ describe('jeu des accords', () => {
     expect(ev[0].judgment).toBe('perfect');
     for (let t = 1000; t < 1920; t += 60) j.update(t, false);
     expect(j.update(2000, null)[0].judgment).toBe('miss');
-    expect(judgeRatio(0.3)).toBe('good');
+    expect(judgeRatio(0.15)).toBe('good');
   });
   it('trouve les changements d’accord des morceaux rock', () => {
     for (const s of GUITAR_ROCK) {
