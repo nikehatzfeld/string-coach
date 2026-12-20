@@ -57,7 +57,7 @@ export interface BuildOptions {
 
 /** Résultat d'analyse → morceau prêt à enregistrer (paroles calées, passages chantés, lien vers l'instru). */
 export function buildSong(res: TranscribeResult, o: BuildOptions): Song {
-  const song = notesToSong(res.notes, o.title || 'Ma transcription', o.bpm || estimateTempo(res.notes), o.ts ?? [4, 4], o.chords ?? true, o.audioId);
+  const song = notesToSong(res.notes, o.title || 'Ma transcription', o.bpm || estimateTempo(res.notes), o.ts ?? [4, 4], o.chords ?? true, o.audioId, true, res.harmony);
   song.id = `user-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   if (o.flow) song.flow = true;
   // Chanson chargée : jouable à la voix, au violon, à la flûte et à la guitare.

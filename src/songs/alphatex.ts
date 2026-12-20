@@ -194,7 +194,8 @@ export function songToAlphaTex(song: Song, inst: Instrument, opts: { backing?: b
     `\\ts (${num} ${den})`,
     ...(song.key && opts.keySignature !== false ? [`\\ks ${song.key}`] : []),
     `\\track "${inst.label}"`,
-    `\\lyrics "${NAMES_PLACEHOLDER}"`,
+    // Guitare : la tablature donne déjà corde et case, pas de ligne de noms en plus.
+    ...(inst.id === 'guitar' ? [] : [`\\lyrics "${NAMES_PLACEHOLDER}"`]),
     ...(lyricsOf(song) ? [lyricsLine(song, bars)] : []),
     `\\staff {score tabs}`,
     `\\instrument ${inst.id === 'guitar' ? guitarSound(song) : inst.alphaTexInstrument}`,

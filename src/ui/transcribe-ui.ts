@@ -6,6 +6,7 @@ import { recognizeWords, wordsToText, type AsrLang, type Word } from '../practic
 import { cancelWorker } from '../practice/ml-client';
 import { buildSong, isLrc, lrcToTimedSyllables, pairFiles, type BulkItem } from '../practice/song-builder';
 import { deleteUserSong, saveUserSong, userSongs } from '../state/user-songs';
+import { readPack } from '../state/pack';
 import { esc } from './dom';
 
 const LYR = /\.(txt|lrc)$/i;
@@ -39,6 +40,11 @@ export function openTranscriber(onOpen: (song: Song) => void, onChange: () => vo
         <label class="tr-row">Fichiers <input id="trBulk" type="file" multiple accept="audio/*,video/*,.txt,.lrc,text/plain" /></label>
         <ul id="trQueue" class="tr-list"></ul>
         <div class="modal-actions"><button id="trBulkGo" class="primary" disabled>📦 Tout analyser</button></div>
+      </details>
+      <details class="tr-adv" id="trPackBox"><summary>📥 Importer un pack prêt (partitions + instrus)</summary>
+        <p class="hint">Un fichier <strong>.json</strong> « pack String Coach » et ses instrus (.mp3) : sélectionne-les <strong>tous d'un coup</strong>. Les morceaux sont aussitôt jouables, sans nouvelle analyse.</p>
+        <label class="tr-row">Fichiers <input id="trPack" type="file" multiple accept=".json,application/json,audio/*" /></label>
+        <p id="trPackMsg" class="muted"></p>
       </details>
       <div class="mic-meter big"><span class="lvl" id="trBar"></span></div>
       <div id="trSaved" class="tr-saved" hidden></div>
@@ -175,6 +181,28 @@ export function openTranscriber(onOpen: (song: Song) => void, onChange: () => vo
     if (song.audio && instru) await saveAudio(song.audio.id, instru);
     saveUserSong(song);
   };
+
+  q('trPack').addEventListener('change', async () => {
+    const files = [...(q<HTMLInputElement>('trPack').files ?? [])];
+    const msg = (t: string) => (q('trPackMsg').textContent = t);
+    const js = files.find((f) => /\.json$/i.test(f.name));
+    if (!js) return msg('Il manque le fichier .json du pack : sélectionne-le avec les mp3.');
+    try {
+      const entries = readPack(JSON.parse(await js.text()));
+      const missing: string[] = [];
+      for (const e of entries) {
+        const f = e.instru ? files.find((x) => x.name === e.instru) : undefined;
+        if (e.instru && !f) missing.push(e.instru);
+        const song = f ? e.song : { ...e.song, audio: undefined };
+        await store(song, f ?? null);
+      }
+      q('trList').innerHTML = list() || '<li class="muted">aucune</li>';
+      msg(`✅ ${entries.length} morceau(x) importé(s), dans « Mes morceaux ».${missing.length ? ` Instru manquante : ${missing.join(', ')} (resélectionne le pack avec ces fichiers).` : ''}`);
+      onChange();
+    } catch (e) {
+      msg(`❌ ${(e as Error).message}`);
+    }
+  });
 
   q('trGo').addEventListener('click', async () => {
     const files = { mix: pick('trFile'), voice: pick('trVoice'), instru: pick('trInstru') };

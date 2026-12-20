@@ -27,11 +27,12 @@ describe('rock & riffs (guitare)', () => {
     }
     expect(new Set(GUITAR_ROCK.map((s) => s.id)).size).toBe(GUITAR_ROCK.length);
   });
-  it('tablature d’accords : diagrammes, coups ⊓/V, accompagnement rock sans 2e guitare', () => {
+  it('tablature d’accords : diagrammes, sens ↓ ↑ écrit dessous, accompagnement rock sans 2e guitare', () => {
     const tex = chordsToAlphaTex(GUITAR_ROCK[1])!;
     expect(tex).toContain('\\chord ("E5"');
-    expect(tex).toMatch(/\{(d )?ch "E5" sd bd\}/);
-    expect(tex).toContain('su bu');
+    expect(tex).toMatch(/\{(d )?ch "E5"\}/);
+    expect(tex).toMatch(/\\lyrics "↓ ↓ ↑ ↓/);
+    expect(tex).not.toMatch(/\b(sd|su|bd|bu)\b/);
     expect(tex).toContain('\\track "Mélodie"');
     expect(tex).not.toContain('Guitare rythmique');
     expect(tex).toContain('electricbassfinger');

@@ -29,9 +29,9 @@ export class ScoreView {
         scrollOffsetY: -40,
       },
     });
-    // Place maximale à la musique : titre, auteurs et accordage sont déjà affichés ailleurs.
+    // Place maximale à la musique : titre, auteurs, accordage, nom des pistes et diagrammes d'accords (affichés en grand au-dessus) sont ailleurs.
     const E = alphaTab.NotationElement;
-    for (const el of [E.ScoreTitle, E.ScoreSubTitle, E.ScoreArtist, E.ScoreAlbum, E.ScoreWords, E.ScoreMusic, E.ScoreWordsAndMusic, E.ScoreCopyright, E.GuitarTuning])
+    for (const el of [E.ScoreTitle, E.ScoreSubTitle, E.ScoreArtist, E.ScoreAlbum, E.ScoreWords, E.ScoreMusic, E.ScoreWordsAndMusic, E.ScoreCopyright, E.GuitarTuning, E.ChordDiagrams, E.TrackNames, E.EffectDynamics, E.EffectTempo])
       this.api.settings.notation.elements.set(el, false);
     this.api.updateSettings();
     // Vraies guitares enregistrées (nylon, acier, électrique, saturée, basse) par-dessus la banque générale :
