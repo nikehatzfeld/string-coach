@@ -1077,3 +1077,9 @@ body.in-player .tuner-float, body.in-player .metro { right: 0.75rem; bottom: 0.7
   .chord-strip .chord-diagram.cd-md svg { width: 56px; height: auto; }
   .chord-strip .chord-diagram { min-width: 0; padding: 0; }
 }
+/* Jeu : options sur une seule ligne (affichage · rythme · partie). */
+.game-opts { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem; padding: 0.3rem 0.6rem; }
+.game-opts .seg { width: auto; padding: 2px; }
+.game-opts .seg button { min-height: 32px; padding: 0.2em 0.7em; font-size: 0.85rem; white-space: nowrap; }
+.gpace [aria-pressed='true'] { background: var(--accent); color: #1b1300; }
+.player.mode-game.playing .game-opts { display: none; }

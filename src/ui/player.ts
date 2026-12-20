@@ -41,9 +41,8 @@ import { chordNameFr } from '../songs/chords';
 import { chordDiagram } from './chord-diagram';
 import { Fingerboard, suggestedFinger, type BoardNote } from './fingerboard';
 import { ScoreView, type ViewMode } from './score-view';
-import { byId as $, esc } from './dom';
+import { byId as $, esc, on } from './dom';
 import { showResults, toast } from './results';
-import { NoteCircle, scaleFromKey } from './circle';
 import { isMetronomeRunning, setSuggestedTempo, startMetronome, stopMetronome } from './metronome';
 import { startVoice, stopVoice, type VoiceCommand } from './voice';
 
@@ -157,7 +156,6 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
         <option value="tab">Tablature${inst.id === 'violin' ? ' (demi-tons)' : ''}</option>
       </select>
       <select id="track" class="more" aria-label="Piste" hidden></select>
-      <button id="circleBtn" class="no-game more" aria-pressed="${prefs.showCircle}" title="Cercle des notes : gamme, degrés, note à jouer">◯ Cercle</button>
       <button id="neckBtn" class="no-game more" aria-pressed="${prefs.showNeck}">Manche</button>
       <button id="zoomOut" class="no-game more" aria-label="Dézoomer">A−</button>
       <button id="zoomIn" class="no-game more" aria-label="Zoomer">A+</button>
@@ -180,7 +178,6 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     <div id="lyrics"></div>
     <div class="viz">
       <section id="neck" class="neck no-game" ${prefs.showNeck ? '' : 'hidden'}></section>
-      <div id="circleBox" class="circle-box no-game" ${prefs.showCircle ? '' : 'hidden'}></div>
     </div>
     <section id="step" class="step only-step">
       <div class="target">
@@ -202,15 +199,21 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       </div>
     </section>
     <section id="game" class="game only-game">
+      <div class="game-opts">
       <div class="game-views seg" role="group" aria-label="Affichage du jeu">
         <button data-gview="highway" aria-pressed="${prefs.gameView === 'highway'}">🎮 Piste</button>
-        <button data-gview="score" aria-pressed="${prefs.gameView === 'score'}">🎼 Partition (play-along)</button>
+        <button data-gview="score" aria-pressed="${prefs.gameView === 'score'}">🎼 Partition</button>
+      </div>
+      <div class="seg gpace" role="group" aria-label="Rythme du jeu">
+        <button data-pace="rythme" aria-pressed="${!prefs.gameWait}" title="La musique avance en rythme : joue chaque note à temps">▶ En rythme</button>
+        <button data-pace="note" aria-pressed="${prefs.gameWait}" title="Note par note : la musique s'arrête sur chaque note et repart dès que tu la joues juste">👣 Note par note</button>
       </div>
       ${gChords ? `<div class="seg gpart" role="group" aria-label="Je joue">
         <button data-gpart="notes" title="Tu joues la mélodie, note par note">🎵 Je joue les notes</button>
         <button data-gpart="chords" title="Tu grattes les accords (diagrammes et sens du grattage)">🎸 Je joue les accords</button>
         <button data-gpart="duo" title="À deux : l'un joue la mélodie, l'autre les accords">👥 À deux</button>
       </div>` : ''}
+      </div>
       <div id="gFlash" class="g-flash"></div>
       <div class="arena">
         <canvas id="stage" class="stage" ${prefs.crowd ? '' : 'hidden'}></canvas>
@@ -232,7 +235,6 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       <div class="game-actions">
         <button id="gStart" class="primary big">▶ Jouer</button>
         <button id="gStop" hidden>■ Arrêter</button>
-        <button id="gWait" aria-pressed="${prefs.gameWait}" title="La musique s'arrête à chaque note et repart dès que tu la joues juste">⏸ La musique m’attend</button>
         <button id="gCrowd" aria-pressed="${prefs.crowd}" title="Public : acclamations et scène qui s'allument quand tu joues juste">👏 Public</button>
         <button id="gGuide" aria-pressed="${prefs.guide}" title="Joue la mélodie pendant que tu joues. Coupe-le avec des haut-parleurs : le micro l'entendrait.">🎵 Guide audio</button>
         <div class="mic-meter" title="Niveau du micro"><span class="lvl" id="gLvl"></span></div>
@@ -836,7 +838,6 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   /** Indicateur micro : niveau et note entendue. */
   function showMic(r: PitchReading) {
     trace?.feed(r.freq ? freqToMidiFloat(r.freq, prefs.a4) : null, r.time);
-    circleHeard(r.freq);
     const lvl = document.getElementById(mode === 'game' ? 'gLvl' : 'sLvl');
     const heard = document.getElementById(mode === 'game' ? 'gHeard' : 'sHeard');
     if (lvl) lvl.style.width = `${Math.round(r.level * 100)}%`;
@@ -1033,7 +1034,6 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     v.focusBeat(beat);
     lyrics.setIndex(lyricIndex.get(beat) ?? -1);
     if (prefs.autoHear) api.playBeat(beat);
-    circle.set({ target: ((t.midi % 12) + 12) % 12 });
     const cur = topFingering(beat);
     const at = (k: number) => {
       const b = beatsByTarget[trainer!.index + k];
@@ -1332,7 +1332,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       return;
     }
     const n = judge.notes.find((x) => !x.judged);
-    if (n && highway.tick >= n.tick + (prefs.latencyMs + 70) * ticksPerMs)
+    if (n && highway.tick >= n.tick + (prefs.latencyMs + 20) * ticksPerMs)
       pause(() => !!n.judged, `⏸ Joue ${n.name ?? n.label}${inst.kind === 'strings' ? ` (${inst.id === 'violin' ? 'doigt' : 'case'} ${n.label})` : ''}`);
   }
 
@@ -1572,9 +1572,11 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     }),
   );
   showGamePart();
-  toggle('gWait', (on) => {
+  on(root, '[data-pace]', 'click', (b) => {
+    const on = b.dataset.pace === 'note';
     prefs.gameWait = on;
     savePrefs();
+    root.querySelectorAll<HTMLElement>('[data-pace]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.pace === b.dataset.pace)));
     if (!on && waiting) {
       waiting = null;
       setWaitMsg('');
@@ -1747,25 +1749,6 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     closePlayer();
     onExit();
   }
-
-  // ---------- Cercle des notes ----------
-  const circle = new NoteCircle($('circleBox'), true);
-  const sc = source.kind === 'library' ? scaleFromKey(source.song.key) : null;
-  circle.set(sc ? { tonic: sc.tonic, scale: sc.scale, flat: sc.flat } : { tonic: 0, scale: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] });
-  $('circleBtn').addEventListener('click', () => {
-    prefs.showCircle = !prefs.showCircle;
-    savePrefs();
-    $('circleBtn').setAttribute('aria-pressed', String(prefs.showCircle));
-    $('circleBox').hidden = !prefs.showCircle;
-  });
-  let lastHeard: number | null = null;
-  const circleHeard = (freq: number | null) => {
-    const pc = freq ? ((Math.round(freqToMidiFloat(freq, prefs.a4)) % 12) + 12) % 12 : null;
-    if (pc !== lastHeard) {
-      lastHeard = pc;
-      circle.set({ heard: pc });
-    }
-  };
 
   // ---------- Vue du jeu et retours visuels ----------
   const applyGameView = () => {
