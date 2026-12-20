@@ -917,3 +917,18 @@ button.primary[data-todo-open]:hover { background: color-mix(in srgb, var(--acce
 .tn-g-advice { margin: 0; font-size: 0.92rem; line-height: 1.4; min-height: 2.6em; }
 .tn-g-advice.v-ok { color: var(--ok); font-weight: 700; }
 .tn-g-advice.v-far-low, .tn-g-advice.v-far-high { color: var(--bad); }
+
+/* Lecteur : pas de boutons flottants sur la partition ; pas à pas plus compact. */
+body.in-player .tuner-fab, body.in-player .metro-fab { display: none; }
+body.in-player .tuner-float, body.in-player .metro { right: 0.75rem; bottom: 0.75rem; }
+.player.mode-step .circle-box { width: 180px; }
+.player.mode-step .circle-box .note-circle { max-height: 180px; }
+.player.mode-step .fingerboard { max-height: 220px; }
+@media (max-width: 760px) {
+  .player.mode-step .circle-box { display: none; }
+  .player .step .step-actions { margin-left: 0; flex-wrap: nowrap; width: 100%; overflow: visible; padding: 0; }
+  .player .step .step-actions .mic-meter { flex: 1 1 30px; width: auto; }
+  .player .step .step-actions button { padding: 0.3em 0.55em; }
+  .player .step .step-actions #micBtn { flex: 1 1 auto; white-space: nowrap; }
+  .player-top { padding-top: 0.4rem; padding-bottom: 0.4rem; }
+}

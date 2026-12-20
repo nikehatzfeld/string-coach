@@ -126,6 +126,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       <span id="rangeBox" class="range-box" hidden>mes. <input id="rFrom" type="number" min="1" inputmode="numeric" aria-label="Première mesure" /> à <input id="rTo" type="number" min="1" inputmode="numeric" aria-label="Dernière mesure" /> <button id="rOnce" title="Écouter ce passage une fois">▶ Une fois</button> <button id="rOk" class="primary" title="Travailler ces mesures en boucle">🔁 En boucle</button></span>
  ${inst.id === 'guitar' && source.kind === 'library' && chartFromSong(source.song) ? '<button id="chordsBtn" title="S’entraîner aux accords du morceau au micro (grattage, capo)">🎤 Entraînement accords</button>' : ''}
       ${source.kind === 'library' ? `<button id="todoBtn" class="more" aria-pressed="${inTodo(source.song.id)}" title="Ajouter au registre « À faire » de l’accueil">📋 À faire</button>` : ''}
+      <button id="tunerBtn" title="Accordeur">🎚 Accordeur</button>
       <button id="voiceBtn" aria-pressed="false" title="Commandes vocales : « joue », « pause », « reprends », « stop », « recommence », « boucle », « plus vite », « moins vite »">🗣 Commandes vocales</button>
       <button id="moreBtn" class="ghost more-btn" aria-expanded="false" aria-label="Plus de réglages">⚙</button>
       <button id="loop" class="only-live" aria-pressed="false" title="Écouter en boucle (le morceau ou le passage choisi)">🔁 En boucle</button>
@@ -1672,7 +1673,11 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   }
 
   setSuggestedTempo(() => Number(bpmInput.value) || null);
+  // Accordeur et métronome flottants : masqués dans le lecteur (ils cachaient la partition), accordeur dans la barre.
+  document.body.classList.add('in-player');
+  app.querySelector('#tunerBtn')?.addEventListener('click', () => (document.querySelector('.tuner-fab') as HTMLElement | null)?.click());
   cleanup = () => {
+    document.body.classList.remove('in-player');
     rapVoice?.stop();
     if (takeUrl) URL.revokeObjectURL(takeUrl);
     instru?.pause();
