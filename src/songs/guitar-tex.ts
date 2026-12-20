@@ -16,6 +16,14 @@ import { beatsOf, parseNotation, type ParsedBar } from './notation';
 const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 
 /** Diagramme alphaTab d'un accord : cases de la 1re corde (Mi aigu) à la 6e. */
+/** Son de guitare selon le style : électrique saturée pour le rock, clean pour le blues, nylon pour le classique. */
+export function guitarSound(song: Pick<Song, 'style'>): string {
+  if (song.style === 'Rock & riffs') return 'overdrivenguitar';
+  if (song.style === 'Blues') return 'electricguitarclean';
+  if (song.style === 'Guitare classique') return 'acousticguitarnylon';
+  return 'acousticguitarsteel';
+}
+
 export function chordDefinition(name: string): string | null {
   const sh = shapeFor(name);
   if (!sh) return null;
@@ -121,7 +129,7 @@ export function chordsToAlphaTex(song: Song, opts: { backing?: boolean; melody?:
     `\\ts (${num} ${den})`,
     `\\track "Accords"`,
     `\\staff {tabs}`,
-    `\\instrument acousticguitarsteel`,
+    `\\instrument ${guitarSound(song)}`,
     `\\tuning (E4 B3 G3 D3 A2 E2)`,
     ...chordDefinitions(chordsOf(harm)),
   ].join('\n');
@@ -153,4 +161,31 @@ function melodyTrack(bars: ParsedBar[]): string {
     )
     .join(' |\n');
   return `\\track "Mélodie" \\staff {score} \\instrument flute\n${body}`;
+}
+
+export interface ChordChange {
+  /** Mesure (0 = première). */
+  bar: number;
+  /** Position dans la mesure, en noires. */
+  beat: number;
+  name: string;
+}
+
+/** Changements d'accord du morceau (accords écrits, ou harmonisation automatique). */
+export function chordChanges(song: Song): ChordChange[] {
+  const harm = backingBars(song, parseNotation(song.notation));
+  if (!harm) return [];
+  const out: ChordChange[] = [];
+  let last: string | null = null;
+  harm.forEach((bar, i) => {
+    let t = 0;
+    for (const ev of bar) {
+      if (ev.chord && ev.chord !== last) {
+        out.push({ bar: i, beat: t, name: ev.chord });
+        last = ev.chord;
+      }
+      t += beatsOf(ev);
+    }
+  });
+  return out;
 }

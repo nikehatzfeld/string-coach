@@ -27,9 +27,11 @@ export class Highway {
   private popups: Popup[] = [];
   private flashes: { lane: number; born: number; color: string }[] = [];
   /** Ticks visibles au-dessus de la ligne de frappe. */
-  lookahead = 960 * 4;
+  lookahead = 960 * 3;
   /** Hauteur entendue, pour l'indicateur (MIDI flottant). */
   heard: number | null = null;
+  /** Part de la largeur occupée par la piste en bas (pour la scène). */
+  roadFraction = 0.5;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -85,9 +87,10 @@ export class Highway {
 
     const lanes = this.laneNames.length;
     const top = 8;
-    const hitY = h - 56;
+    const hitY = h - 64;
     // Perspective légère : la piste se resserre vers le haut.
-    const spreadBottom = Math.min(w - 24, lanes * 110);
+    const spreadBottom = Math.min(w - 24, lanes * 175);
+    this.roadFraction = spreadBottom / w;
     const spreadTop = spreadBottom * 0.55;
     const cx = w / 2;
     const laneX = (lane: number, y: number) => {
@@ -145,14 +148,15 @@ export class Highway {
     for (let l = 0; l < lanes; l++) {
       const x = laneX(l, hitY);
       ctx.beginPath();
-      ctx.arc(x, hitY, Math.min(26, laneW(hitY) * 0.32), 0, Math.PI * 2);
+      ctx.arc(x, hitY, Math.min(42, laneW(hitY) * 0.36), 0, Math.PI * 2);
       ctx.strokeStyle = LANE_COLORS[l % LANE_COLORS.length];
       ctx.lineWidth = 3;
       ctx.stroke();
       ctx.fillStyle = 'rgba(233,236,242,0.8)';
-      ctx.font = '600 13px system-ui, sans-serif';
+      ctx.font = '700 15px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(this.laneNames[l], x, h - 18);
+      const nm = this.laneNames[l];
+      ctx.fillText(laneW(hitY) < 70 ? nm.split(' ')[0] : nm, x, h - 14);
     }
 
     // Éclairs de réussite
@@ -162,7 +166,7 @@ export class Highway {
       const a = 1 - (t0 - f.born) / 300;
       const x = laneX(f.lane, hitY);
       ctx.beginPath();
-      ctx.arc(x, hitY, 26 + (1 - a) * 30, 0, Math.PI * 2);
+      ctx.arc(x, hitY, 40 + (1 - a) * 40, 0, Math.PI * 2);
       ctx.fillStyle = hexA(f.color, a * 0.45);
       ctx.fill();
     }
@@ -188,7 +192,7 @@ export class Highway {
         ctx.lineTo(x + lw * 0.08, Math.min(y, hitY));
         ctx.fill();
       }
-      const r = Math.max(9, Math.min(24, lw * 0.3));
+      const r = Math.max(12, Math.min(40, lw * 0.34));
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fillStyle = n.judged === 'miss' ? 'rgba(120,120,130,0.5)' : color;
@@ -217,9 +221,9 @@ export class Highway {
     for (const p of this.popups) {
       const a = 1 - (t0 - p.born) / 700;
       ctx.fillStyle = hexA(p.color, a);
-      ctx.font = '800 18px system-ui, sans-serif';
+      ctx.font = '800 22px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(p.text, laneX(p.lane, hitY), hitY - 34 - (1 - a) * 30);
+      ctx.fillText(p.text, laneX(p.lane, hitY), hitY - 52 - (1 - a) * 30);
     }
   }
 }
