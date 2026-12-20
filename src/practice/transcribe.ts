@@ -1,3 +1,4 @@
+import { analyseHarmony, chromaBetween, detectKey, pickChord, scaleOf, type Harmony, type Key } from './harmony-audio';
 import type { Song } from '../songs/alphatex';
 import { matchChord } from './chord-detector';
 import { voiceSegments } from './karaoke';
@@ -87,13 +88,55 @@ export function smoothMelody(ev: { s: number; e: number; midi: number }[], g: nu
   return out;
 }
 
+/**
+ * Mise en cohérence d'une mélodie transcrite (le but est d'apprendre, pas de copier à la note près) :
+ * erreurs d'octave du détecteur ramenées près des notes voisines, petites notes hors gamme recalées
+ * sur la note de la gamme la plus proche, puis lissage.
+ */
+export function tidyMelody(ev: { s: number; e: number; midi: number }[], g: number, key: Key): { s: number; e: number; midi: number }[] {
+  const scale = scaleOf(key);
+  const out = ev.map((x) => ({ ...x }));
+  for (let i = 0; i < out.length; i++) {
+    // Référence : médiane des notes voisines (2 de chaque côté, la note comprise).
+    const win = ev.slice(Math.max(0, i - 2), i + 3).map((x) => x.midi).sort((a, b) => a - b);
+    const ref = win.length % 2 ? win[(win.length - 1) / 2] : (win[win.length / 2 - 1] + win[win.length / 2]) / 2;
+    while (out[i].midi - ref > 8) out[i].midi -= 12;
+    while (ref - out[i].midi > 8) out[i].midi += 12;
+  }
+  // Tessiture : tout ramené à moins d'une dixième de la note médiane du morceau (lisible et jouable).
+  const sorted = out.map((x) => x.midi).sort((a, b) => a - b);
+  const med = sorted[Math.floor(sorted.length / 2)] ?? 60;
+  for (const x of out) {
+    while (x.midi > med + 10) x.midi -= 12;
+    while (x.midi < med - 10) x.midi += 12;
+  }
+  // Petits trous dans une phrase (≤ une noire, plus courts que la note) : la note est tenue jusqu'à la suivante.
+  for (let i = 0; i + 1 < out.length; i++) {
+    const gap = out[i + 1].s - out[i].e;
+    if (gap > 0 && gap <= 2 * g && gap <= out[i].e - out[i].s) out[i].e = out[i + 1].s;
+  }
+  for (let i = 0; i < out.length; i++) {
+    const x = out[i];
+    if (scale.has(x.midi % 12) || x.e - x.s > 2 * g) continue;
+    const next = out[i + 1];
+    const dir = next && next.midi < x.midi ? -1 : 1;
+    for (const d of [dir, -dir]) {
+      if (scale.has((((x.midi + d) % 12) + 12) % 12)) {
+        x.midi += d;
+        break;
+      }
+    }
+  }
+  return smoothMelody(out, g);
+}
+
 /** Notation compacte (notation.ts) quantifiée à la double croche, accords par mesure si demandé. */
 export function notesToNotation(
   all: TNote[],
   bpm: number,
   ts: [number, number] = [4, 4],
   withChords = true,
-  opts: { t0?: number; melody?: TNote[]; simple?: boolean } = {},
+  opts: { t0?: number; melody?: TNote[]; simple?: boolean; harmony?: Harmony } = {},
 ): string {
   let mel = opts.melody ? melodyLine(opts.melody) : melodyLine(all);
   if (!mel.length) return '';
@@ -116,11 +159,31 @@ export function notesToNotation(
   });
   // Notes à la même position après quantification : on garde la première.
   let uniq = ev.filter((x, i) => i === 0 || x.s > ev[i - 1].s);
-  if (opts.simple) uniq = smoothMelody(uniq, g);
+  if (opts.simple) {
+    // Tonalité : lue dans l'instru si on l'a, sinon d'après la mélodie (durées de chaque note).
+    const w = new Array(12).fill(0);
+    for (const x of uniq) w[x.midi % 12] += x.e - x.s;
+    uniq = tidyMelody(smoothMelody(uniq, g), g, opts.harmony?.key ?? detectKey(w));
+  }
   const total = uniq[uniq.length - 1].e;
   const nBars = Math.ceil(total / barLen);
   const chords: (string | null)[] = [];
-  if (withChords) {
+  if (withChords && opts.harmony) {
+    // Accords lus dans l'instru : un par mesure, ceux de la tonalité de préférence ; incertain → on garde le précédent.
+    let prev: string | null = null;
+    for (let b = 0; b < nBars; b++) {
+      const from = t0 + b * barLen * six;
+      const c = chromaBetween(opts.harmony, from, from + barLen * six);
+      const top = Math.max(...c);
+      if (top <= 0) {
+        chords.push(prev);
+        continue;
+      }
+      const m = pickChord(c.map((x) => x / top), opts.harmony.key);
+      prev = m.score > 0.62 || !prev ? m.chord : prev;
+      chords.push(prev);
+    }
+  } else if (withChords) {
     for (let b = 0; b < nBars; b++) {
       const chroma = new Array(12).fill(0);
       const from = t0 + b * barLen * six;
@@ -184,7 +247,7 @@ export function notesToNotation(
   return bars.join(' | ');
 }
 
-export function notesToSong(notes: TNote[], title: string, bpm: number, ts: [number, number] = [4, 4], withChords = true, audioId?: string, simple = true): Song {
+export function notesToSong(notes: TNote[], title: string, bpm: number, ts: [number, number] = [4, 4], withChords = true, audioId?: string, simple = true, harmony?: Harmony): Song {
   const first = melodyLine(notes)[0];
   return {
     ...(audioId && first ? { audio: { id: audioId, offset: first.start } } : {}),
@@ -195,7 +258,7 @@ export function notesToSong(notes: TNote[], title: string, bpm: number, ts: [num
     level: 3,
     tempo: bpm,
     timeSignature: ts,
-    notation: notesToNotation(notes, bpm, ts, withChords, { simple }),
+    notation: notesToNotation(notes, bpm, ts, withChords, { simple, harmony }),
   };
 }
 
@@ -215,7 +278,7 @@ async function decode(file: Blob): Promise<AudioBuffer> {
  * - « instru » : côté stéréo (L−R) qui annule ce qui est au centre (la voix), plus les graves du centre
  *   (basse, grosse caisse) pour garder le groove. Technique classique du karaoké.
  */
-async function render(audio: AudioBuffer, mode: 'voice' | 'instru', rate: number, maxSeconds: number): Promise<Float32Array> {
+async function render(audio: AudioBuffer, mode: 'voice' | 'instru' | 'mono', rate: number, maxSeconds: number): Promise<Float32Array> {
   const len = Math.min(audio.length, Math.floor(audio.sampleRate * maxSeconds));
   const off = new OfflineAudioContext(1, Math.ceil((len / audio.sampleRate) * rate), rate);
   const src = off.createBufferSource();
@@ -232,7 +295,12 @@ async function render(audio: AudioBuffer, mode: 'voice' | 'instru', rate: number
     b.frequency.value = f;
     return b;
   };
-  if (mode === 'voice') {
+  if (mode === 'mono') {
+    L.gain.value = 0.5;
+    R.gain.value = 0.5;
+    L.connect(off.destination);
+    R.connect(off.destination);
+  } else if (mode === 'voice') {
     L.gain.value = 0.5;
     R.gain.value = 0.5;
     const hp = filt('highpass', 100);
@@ -305,6 +373,8 @@ export interface TranscribeResult {
   segments: [number, number][];
   /** Voix isolée en mono 16 kHz (pour la reconnaissance des paroles). */
   voice16k: Float32Array;
+  /** Harmonie lue dans l'instru (accords, tonalité). */
+  harmony?: Harmony;
 }
 
 /**
@@ -333,8 +403,17 @@ export async function transcribeSong(
   const notes = await pitchNotes(voiceData, onProgress);
   const segments = voiceSegments(voiceData, 22050);
   const voice16k = voiceBuf ? await render(voiceBuf, 'voice', 16000, maxSeconds) : await render(mixBuf!, 'voice', 16000, maxSeconds);
+  // Accords et tonalité : lus dans l'instru fournie, sinon dans le morceau complet.
+  let harmony: Harmony | undefined;
+  try {
+    onProgress(0.97, 'Lecture des accords…');
+    const hb = files.instru ? await decode(files.instru) : mixBuf;
+    if (hb) harmony = analyseHarmony(await render(hb, 'mono', 11025, maxSeconds), 11025);
+  } catch (e) {
+    console.warn('Accords non lus', e);
+  }
   onProgress(1, 'Terminé');
-  return { notes, instru, computedInstru: computed, mono, segments, voice16k };
+  return { notes, instru, computedInstru: computed, mono, segments, voice16k, harmony };
 }
 
 export async function transcribeFile(file: File, onProgress: (p: number, msg: string) => void, maxSeconds = 240): Promise<TNote[]> {
