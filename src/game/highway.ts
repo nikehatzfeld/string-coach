@@ -155,7 +155,8 @@ export class Highway {
       ctx.fillStyle = 'rgba(233,236,242,0.8)';
       ctx.font = '700 15px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(this.laneNames[l], x, h - 14);
+      const nm = this.laneNames[l];
+      ctx.fillText(laneW(hitY) < 70 ? nm.split(' ')[0] : nm, x, h - 14);
     }
 
     // Éclairs de réussite

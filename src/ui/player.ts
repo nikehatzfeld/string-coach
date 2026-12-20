@@ -34,7 +34,11 @@ import { lyricsOf, lyricSyllables } from '../songs/lyrics';
 import { PitchTrace } from './voice-board';
 import { recorderTip } from '../songs/recorder';
 import { chartFromSong } from '../courses/chords-content';
-import { chordsToAlphaTex } from '../songs/guitar-tex';
+import { chordChanges, chordsToAlphaTex, strumPattern } from '../songs/guitar-tex';
+import { ChordJudge, type ChordEvent } from '../game/chord-judge';
+import { ChordListener, matchChord } from '../practice/chord-detector';
+import { chordNameFr } from '../songs/chords';
+import { chordDiagram } from './chord-diagram';
 import { Fingerboard, suggestedFinger, type BoardNote } from './fingerboard';
 import { ScoreView, type ViewMode } from './score-view';
 import { byId as $, esc } from './dom';
@@ -106,7 +110,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
         personal
           ? `<select id="instSel" class="pinst" aria-label="Instrument">${(['voice', 'recorder', 'violin', 'guitar'] as const).map((id) => `<option value="${id}" ${prefs.instrument === id ? 'selected' : ''}>${INSTRUMENTS[id].icon} ${INSTRUMENTS[id].label}</option>`).join('')}</select>`
           : `<span class="pinst muted">${inst.icon} ${inst.label}</span>`
-      }${gChords ? `<div class="seg gview" role="group" aria-label="Tablature"><button data-gview="notes" aria-pressed="${prefs.guitarView !== 'chords'}" title="Tablature de la mélodie : chaque note, corde et case">🎵 Notes</button><button data-gview="chords" aria-pressed="${prefs.guitarView === 'chords'}" title="Tablature d'accords : diagrammes, accords grattés ↓ ↑">🎸 Accords</button></div>` : ''}${best ? `<span class="pbest">Record ${best.best.toLocaleString('fr-FR')} · ${'★'.repeat(best.stars)}${'☆'.repeat(3 - best.stars)}</span>` : ''}</div>
+      }${gChords ? `<div class="seg gview" role="group" aria-label="Tablature"><button data-gtab="notes" aria-pressed="${prefs.guitarView !== 'chords'}" title="Tablature de la mélodie : chaque note, corde et case">🎵 Notes</button><button data-gtab="chords" aria-pressed="${prefs.guitarView === 'chords'}" title="Tablature d'accords : diagrammes, accords grattés ↓ ↑">🎸 Accords</button></div>` : ''}${best ? `<span class="pbest">Record ${best.best.toLocaleString('fr-FR')} · ${'★'.repeat(best.stars)}${'☆'.repeat(3 - best.stars)}</span>` : ''}</div>
       <div class="seg modes" role="group" aria-label="Mode">
         <button data-mode="live">🎧 Écoute</button>
         <button data-mode="step">🎯 Pas à pas</button>
@@ -197,6 +201,11 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
         <button data-gview="highway" aria-pressed="${prefs.gameView === 'highway'}">🎮 Piste</button>
         <button data-gview="score" aria-pressed="${prefs.gameView === 'score'}">🎼 Partition (play-along)</button>
       </div>
+      ${gChords ? `<div class="seg gpart" role="group" aria-label="Je joue">
+        <button data-gpart="notes" title="Tu joues la mélodie, note par note">🎵 Je joue les notes</button>
+        <button data-gpart="chords" title="Tu grattes les accords (diagrammes et sens du grattage)">🎸 Je joue les accords</button>
+        <button data-gpart="duo" title="À deux : l'un joue la mélodie, l'autre les accords">👥 À deux</button>
+      </div>` : ''}
       <div id="gFlash" class="g-flash"></div>
       <div class="arena">
         <canvas id="stage" class="stage" ${prefs.crowd ? '' : 'hidden'}></canvas>
@@ -205,6 +214,11 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
           <div><span class="hud-label">Score</span><strong id="gScore">0</strong></div>
           <div><span class="hud-label">Combo</span><strong id="gCombo">0</strong><span id="gMult" class="mult">×1</span></div>
           <div><span class="hud-label">Justesse</span><strong id="gAcc">–</strong></div>
+          <div class="hud-p2"><span class="hud-label">J2 · accords</span><strong id="gScore2">0</strong><span id="gAcc2" class="mult"></span></div>
+        </div>
+        <div id="chordRail" class="chord-rail">
+          <div class="cr-now"><div class="cr-label">Maintenant</div><div id="crNow" class="cr-chord"></div><div id="crStrum" class="cr-strum"></div><div class="cr-bar"><span id="crProg"></span></div><div id="crHeard" class="cr-heard"></div></div>
+          <div class="cr-next"><div id="crNextLbl" class="cr-label">Ensuite</div><div id="crNext" class="cr-chord"></div></div>
         </div>
         <div class="hype-meter" title="Ferveur du public"><span id="gHype"></span></div>
         <div id="gWaitMsg" class="g-wait" hidden></div>
@@ -768,12 +782,24 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     stopGame(false);
     stopMic();
     if (m !== 'live') api.stop();
+    if (chordView() && m === 'game' && source.kind === 'library') {
+      prefs.guitarView = 'notes';
+      if (prefs.gamePart === 'notes') prefs.gamePart = 'chords';
+      savePrefs();
+      showGtab();
+      v.loadTex(texFor(source.song), [0]);
+      v.setViewMode(prefs.views[inst.id]);
+      judge = null;
+      showGamePart();
+    }
     if (chordView() && m !== 'live') {
       toast('En tablature d’accords : écoute et joue avec la lecture. Pour le pas à pas et le jeu au micro, passe en 🎵 Notes (ou 🎤 Entraînement accords).');
       m = 'live';
     }
     mode = m;
     root.className = `player mode-${m} inst-${inst.id}${chordView() ? ' gchords' : ''}`;
+    root.classList.toggle('gview-score', prefs.gameView === 'score');
+    showGamePart();
     app.querySelectorAll('[data-mode]').forEach((x) => x.setAttribute('aria-pressed', String((x as HTMLElement).dataset.mode === m)));
     api.clearPlaybackRangeHighlight();
     if (m === 'step') setupTrainer();
@@ -781,12 +807,13 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     if (m === 'live') board.show([]);
   }
   app.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode as Mode)));
-  app.querySelectorAll<HTMLButtonElement>('[data-gview]').forEach((b) =>
+  const showGtab = () => app.querySelectorAll('[data-gtab]').forEach((x) => x.setAttribute('aria-pressed', String((x as HTMLElement).dataset.gtab === prefs.guitarView)));
+  app.querySelectorAll<HTMLButtonElement>('[data-gtab]').forEach((b) =>
     b.addEventListener('click', () => {
       if (source.kind !== 'library') return;
-      prefs.guitarView = b.dataset.gview as 'notes' | 'chords';
+      prefs.guitarView = b.dataset.gtab as 'notes' | 'chords';
       savePrefs();
-      app.querySelectorAll('[data-gview]').forEach((x) => x.setAttribute('aria-pressed', String((x as HTMLElement).dataset.gview === prefs.guitarView)));
+      showGtab();
       api.stop();
       setMode('live');
       // Accords : tablature seule ; notes : la vue choisie (partition + tablature par défaut).
@@ -1170,7 +1197,90 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   let stage: Stage | null = null;
   let ambTimer = 0;
   let ambLast = 0;
-  let waiting: GameNote | null = null;
+  /** Ce qu'on attend pour relancer la musique (mode « la musique m'attend »). */
+  let waiting: (() => boolean) | null = null;
+  // Guitare : je joue les notes, les accords, ou à deux.
+  const gamePart = (): 'notes' | 'chords' | 'duo' => (gChords ? prefs.gamePart : 'notes');
+  let chordJudge: ChordJudge | null = null;
+  let chordKeeper = new ScoreKeeper(0);
+  let chordMic: ChordListener | null = null;
+  let railKey = '';
+  let strumKey = '';
+  const strum = source.kind === 'library' ? strumPattern(source.song.timeSignature) : [];
+  function showGamePart() {
+    const p = gamePart();
+    root.classList.remove('gpart-notes', 'gpart-chords', 'gpart-duo');
+    if (gChords) root.classList.add(`gpart-${p}`);
+    app.querySelectorAll('[data-gpart]').forEach((x) => x.setAttribute('aria-pressed', String((x as HTMLElement).dataset.gpart === p)));
+  }
+  function setupChords() {
+    chordJudge = null;
+    const mbs = api.score?.masterBars;
+    if (!gChords || source.kind !== 'library' || !mbs?.length) return;
+    const last = mbs[mbs.length - 1];
+    const songEnd = last.start + last.calculateDuration();
+    const evs: ChordEvent[] = chordChanges(source.song)
+      .filter((c) => mbs[c.bar])
+      .map((c) => ({ tick: mbs[c.bar].start + Math.round(c.beat * 960), end: 0, name: c.name, frames: 0, ok: 0 }));
+    evs.forEach((e, i) => (e.end = evs[i + 1]?.tick ?? songEnd));
+    const r = sectionRange();
+    const list = r ? evs.filter((e) => e.end > r.start && e.tick < r.end).map((e) => ({ ...e, tick: Math.max(e.tick, r.start), end: Math.min(e.end, r.end) })) : evs;
+    chordJudge = new ChordJudge(list);
+    chordKeeper = new ScoreKeeper(list.length);
+    railKey = '';
+    renderRail(lastTick);
+  }
+  function renderRail(tick: number) {
+    if (!chordJudge || gamePart() === 'notes') return;
+    const cur = chordJudge.current(tick) ?? (tick < (chordJudge.chords[0]?.tick ?? 0) ? chordJudge.chords[0] : undefined);
+    const nxt = chordJudge.next(Math.max(tick, cur?.tick ?? tick));
+    const key = `${cur?.tick}|${nxt?.tick}`;
+    if (key !== railKey) {
+      railKey = key;
+      $('crNow').innerHTML = cur ? chordDiagram(cur.name, { size: 'lg' }) : '';
+      $('crNext').innerHTML = nxt ? chordDiagram(nxt.name, { size: 'sm' }) : '<div class="muted">Fin</div>';
+    }
+    if (cur) $('crProg').style.width = `${Math.round(Math.max(0, Math.min(1, (tick - cur.tick) / Math.max(1, cur.end - cur.tick))) * 100)}%`;
+    const beats = nxt ? Math.max(0, Math.ceil((nxt.tick - tick) / 960)) : 99;
+    $('crNextLbl').textContent = beats <= 4 ? `Ensuite · dans ${beats} temps` : 'Ensuite';
+    // Sens du grattage : le coup en cours s'allume.
+    const mbs = api.score?.masterBars ?? [];
+    let start = 0;
+    for (const m of mbs) {
+      if (m.start <= tick) start = m.start;
+      else break;
+    }
+    const eighth = gameRunning ? Math.floor((tick - start) / 480) : -1;
+    const sk = String(eighth);
+    if (sk !== strumKey) {
+      strumKey = sk;
+      $('crStrum').innerHTML = strum.map(([st, len, dir]) => `<span class="${eighth >= st && eighth < st + len ? 'on' : ''}">${dir === 'D' ? '⊓' : 'V'}</span>`).join('');
+    }
+  }
+  async function startChordMic(): Promise<boolean> {
+    const m = new ChordListener();
+    try {
+      await m.start((chroma) => {
+        if (!gameRunning || !chordJudge || !highway) return;
+        const eff = highway.tick - prefs.latencyMs * ticksPerMs;
+        const c = chordJudge.current(eff);
+        const r = chroma && c ? matchChord(chroma, c.name) : null;
+        $('crHeard').innerHTML = !chroma ? '…' : r && c ? (r.ok ? `✔ ${esc(chordNameFr(c.name))}` : `j'entends <strong>${esc(chordNameFr(r.best))}</strong>`) : '';
+        const keeper = gamePart() === 'chords' ? gameKeeper : chordKeeper;
+        for (const ev of chordJudge.update(eff, r ? r.ok : null)) {
+          keeper.register(ev.judgment);
+          hype.hit(ev.judgment);
+          flash(ev.judgment, chordNameFr(ev.chord.name));
+        }
+        updateGameHud();
+      }, prefs.micId || undefined);
+      chordMic = m;
+      return true;
+    } catch {
+      toast('Micro refusé ou indisponible.');
+      return false;
+    }
+  }
   const setWaitMsg = (txt: string) => {
     const el = $('gWaitMsg');
     el.hidden = !txt;
@@ -1187,10 +1297,11 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       else stage.roadWidth = 0.35;
     }
     $('gHype').style.width = `${Math.round(hype.value * 100)}%`;
-    // La musique attend la bonne note : pause juste après le moment prévu, reprise dès qu'elle est jouée.
+    if (highway && mode === 'game') renderRail(highway.tick);
+    // La musique attend la bonne note (ou le bon accord) : pause juste après le moment prévu, reprise dès qu'on la joue.
     if (!gameRunning || !judge || !highway) return;
     if (waiting) {
-      if (waiting.judged) {
+      if (waiting()) {
         waiting = null;
         setWaitMsg('');
         api.play();
@@ -1198,13 +1309,20 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       return;
     }
     if (!prefs.gameWait || api.playerState !== 1) return;
-    const n = judge.notes.find((x) => !x.judged);
-    if (n && highway.tick >= n.tick + (prefs.latencyMs + 70) * ticksPerMs) {
-      waiting = n;
+    const pause = (done: () => boolean, msg: string) => {
+      waiting = done;
       api.pause();
       syncInstru(lastTick, false);
-      setWaitMsg(`⏸ Joue ${n.name ?? n.label}${inst.kind === 'strings' ? ` (${inst.id === 'violin' ? 'doigt' : 'case'} ${n.label})` : ''}`);
+      setWaitMsg(msg);
+    };
+    if (gamePart() === 'chords') {
+      const c = chordJudge?.current(highway.tick - prefs.latencyMs * ticksPerMs);
+      if (c && !c.judged && c.ok < 4 && highway.tick >= c.tick + (prefs.latencyMs + 150) * ticksPerMs) pause(() => c.ok >= 4, `⏸ Gratte ${chordNameFr(c.name)}`);
+      return;
     }
+    const n = judge.notes.find((x) => !x.judged);
+    if (n && highway.tick >= n.tick + (prefs.latencyMs + 70) * ticksPerMs)
+      pause(() => !!n.judged, `⏸ Joue ${n.name ?? n.label}${inst.kind === 'strings' ? ` (${inst.id === 'violin' ? 'doigt' : 'case'} ${n.label})` : ''}`);
   }
 
   function buildGameNotes(): GameNote[] {
@@ -1270,6 +1388,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     highway = new Highway($<HTMLCanvasElement>('highway'), notes, lanes);
     highway.sync(notes[0] ? notes[0].tick - 960 * 2 : 0, ticksPerMs, false);
     gameKeeper = new ScoreKeeper(notes.length);
+    if (gamePart() !== 'notes') setupChords();
     updateGameHud();
   }
 
@@ -1279,6 +1398,8 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     $('gMult').textContent = `×${gameKeeper.multiplier}`;
     $('gMult').className = `mult m${gameKeeper.multiplier}`;
     $('gAcc').textContent = gameKeeper.played ? `${Math.round(gameKeeper.accuracy * 100)} %` : '–';
+    $('gScore2').textContent = chordKeeper.score.toLocaleString('fr-FR');
+    $('gAcc2').textContent = chordKeeper.played ? `${Math.round(chordKeeper.accuracy * 100)} %` : '';
   }
 
   api.playerPositionChanged.on((e) => {
@@ -1313,17 +1434,22 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       /* lecteur pas encore prêt */
     }
     if (!judge || !highway) setupGame();
-    if (!judge?.notes.length) return;
+    const part = gamePart();
+    if (part !== 'notes' && !chordJudge) setupChords();
+    if (part === 'chords' ? !chordJudge?.chords.length : !judge?.notes.length) return;
+    if (!judge) return;
     crowd.start();
     hype.reset();
     waiting = null;
     setWaitMsg('');
     judge.reset();
-    gameKeeper = new ScoreKeeper(judge.notes.length);
+    chordJudge?.reset();
+    chordKeeper = new ScoreKeeper(chordJudge?.chords.length ?? 0);
+    gameKeeper = new ScoreKeeper(part === 'chords' ? (chordJudge?.chords.length ?? 0) : judge.notes.length);
     noteLog = [];
     judge.opts.latencyMs = prefs.latencyMs;
     updateGameHud();
-    const ok = await startMic((r) => {
+    const ok = part === 'chords' || (await startMic((r) => {
       if (!gameRunning || !judge || !highway) return;
       const heard = r.freq ? freqToMidiFloat(r.freq, prefs.a4) : null;
       if (highway instanceof SingLane) highway.heard = heard;
@@ -1348,8 +1474,12 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
         if (gameKeeper.combo > 0 && gameKeeper.combo % 10 === 0) pulse($('gMult'));
       }
       updateGameHud();
-    });
+    }));
     if (!ok) {
+      return;
+    }
+    if (part !== 'notes' && !(await startChordMic())) {
+      stopMic();
       return;
     }
     $('gStart').hidden = true;
@@ -1358,6 +1488,11 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     const track = api.score?.tracks[Number(trackSel.value) || 0];
     if (track) api.changeTrackMute([track], !prefs.guide);
     applyBacking();
+    // Tu grattes les accords : la guitare d'accompagnement générée se tait.
+    if (part !== 'notes') {
+      const g = backingTracks().filter((t) => /guitare/i.test(t.name));
+      if (g.length) api.changeTrackMute(g, true);
+    }
     // Métronome seulement s'il n'y a ni mélodie guide ni accompagnement pour donner le tempo.
     api.metronomeVolume = prefs.guide || (prefs.backing && backingTracks().length) ? 0 : 0.8;
     await countdown();
@@ -1382,13 +1517,18 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     applyBacking();
     rapVoice?.stop();
     stopMic();
+    void chordMic?.stop();
+    chordMic = null;
     const start = document.getElementById('gStart');
     const stop = document.getElementById('gStop');
     if (start) start.hidden = false;
     if (stop) stop.hidden = true;
     if (withResults && judge && highway) {
-      for (const ev of judge.update(null, lastTick + 1e9, ticksPerMs)) gameKeeper.register(ev.judgment);
+      const part = gamePart();
+      if (part !== 'chords') for (const ev of judge.update(null, lastTick + 1e9, ticksPerMs)) gameKeeper.register(ev.judgment);
+      if (chordJudge && part !== 'notes') for (const ev of chordJudge.update(1e12, null)) (part === 'chords' ? gameKeeper : chordKeeper).register(ev.judgment);
       updateGameHud();
+      if (part === 'duo' && chordKeeper.played) toast(`👥 Joueur 2 (accords) : ${chordKeeper.score.toLocaleString('fr-FR')} pts · ${Math.round(chordKeeper.accuracy * 100)} % de justesse`);
       // Fin de morceau : ovation si c'était juste, la salle se vide sinon.
       if (gameKeeper.accuracy >= 0.7) {
         hype.value = Math.max(hype.value, gameKeeper.accuracy);
@@ -1411,6 +1551,16 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     stopGame(false);
     setupGame();
   });
+  app.querySelectorAll<HTMLButtonElement>('[data-gpart]').forEach((b) =>
+    b.addEventListener('click', () => {
+      if (gameRunning) stopGame(false);
+      prefs.gamePart = b.dataset.gpart as typeof prefs.gamePart;
+      savePrefs();
+      showGamePart();
+      setupGame();
+    }),
+  );
+  showGamePart();
   toggle('gWait', (on) => {
     prefs.gameWait = on;
     savePrefs();
@@ -1776,6 +1926,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     stopMic();
     highway?.destroy();
     clearInterval(ambTimer);
+    void chordMic?.stop();
     crowd.destroy();
     stage?.destroy();
     v.destroy();

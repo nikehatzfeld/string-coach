@@ -61,13 +61,44 @@ def hp(x, hz):
     return np.fft.irfft(X * h)[:n].astype(np.float32)
 
 
-def drive(x, gain, tone):
-    """Ampli : pré-filtre, saturation douce asymétrique, baffle 4x12 simulé (passe-haut + passe-bas)."""
-    y = hp(x, 90) * gain
-    y = np.tanh(y + 0.15 * y * y)
-    y = hp(y, 80)
-    y = lp(y, tone)
-    return y
+def eq(x, curve):
+    """Filtre à réponse en fréquence arbitraire (module, phase nulle), par FFT."""
+    n = len(x)
+    f = np.fft.rfftfreq(n * 2, 1 / SR)
+    X = np.fft.rfft(np.concatenate([x, np.zeros(n)]))
+    return np.fft.irfft(X * curve(np.maximum(f, 1e-3)))[:n].astype(np.float32)
+
+
+def peak(f, f0, db, q):
+    """Bosse (ou creux) en cloche, en gain linéaire."""
+    g = 10 ** (db / 20)
+    return 1 + (g - 1) / (1 + (q * (f / f0 - f0 / f)) ** 2)
+
+
+def drive(x, gain, tone, scoop=0.0):
+    """
+    Chaîne d'ampli : pédale type « tube screamer » (bosse de médiums), deux étages de préampli
+    à saturation asymétrique, baffle 4x12 (résonance basse, présence, coupure raide des aigus),
+    puis une petite pièce (premières réflexions) pour l'air.
+    """
+    y = eq(x, lambda f: (1 / np.sqrt(1 + (110 / f) ** 4)) * peak(f, 720, 7, 0.8))
+    y = y * gain
+    y = np.tanh(y + 0.25) - np.tanh(0.25)          # étage 1 : asymétrique (harmoniques paires, chaleur)
+    y = lp(y, 6500) * 2.5
+    y = np.tanh(y)                                  # étage 2 : écrêtage plus franc
+    cab = lambda f: (
+        (1 / np.sqrt(1 + (75 / f) ** 8))
+        * peak(f, 110, 4, 1.4)
+        * peak(f, 420, -scoop, 0.9)
+        * peak(f, 2600, 4, 1.2)
+        * (1 / np.sqrt(1 + (f / tone) ** 10))
+    )
+    y = eq(y, cab)
+    room = y.copy()
+    for ms, g in ((11, 0.22), (17, 0.16), (29, 0.11), (41, 0.07)):
+        d = int(SR * ms / 1000)
+        room[d:] += g * y[:-d]
+    return room
 
 
 def shape(x, seconds, fade=0.25):
@@ -195,8 +226,8 @@ def main(src, dst):
     el = load(os.path.join(src, 'guitar-electric'))
     clean = [(m, b.add_sample(f'clean {m}', shape(x, 3.0), m)) for m, x in el]
     muted = [(m, b.add_sample(f'mute {m}', shape(mute(x), 0.45, 0.1), m)) for m, x in el]
-    over = [(m, b.add_sample(f'od {m}', shape(drive(shape(x, 3.0), 6, 4200), 3.0), m)) for m, x in el]
-    dist = [(m, b.add_sample(f'dist {m}', shape(drive(shape(x, 3.0), 22, 3600), 3.0), m)) for m, x in el]
+    over = [(m, b.add_sample(f'od {m}', shape(drive(shape(x, 3.5), 5, 5200), 3.5), m)) for m, x in el]
+    dist = [(m, b.add_sample(f'dist {m}', shape(drive(shape(x, 3.5), 18, 4800, scoop=4), 3.5), m)) for m, x in el]
     bass = [(m, b.add_sample(f'bass {m}', shape(x, 2.5), m)) for m, x in load(os.path.join(src, 'bass-electric'))]
 
     i_nylon = b.add_instrument('Nylon', nylon, 0.4)

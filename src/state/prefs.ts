@@ -17,6 +17,8 @@ export interface Prefs {
   guide: boolean;
   /** Jeu : la musique s'arrête et attend la bonne note. */
   gameWait: boolean;
+  /** Jeu à la guitare : la mélodie, les accords, ou à deux. */
+  gamePart: 'notes' | 'chords' | 'duo';
   /** Jeu : public (acclamations, applaudissements) et scène animée. */
   crowd: boolean;
   /** Armure à la clé : sinon les ♯ / ♭ sont écrits devant chaque note. */
@@ -66,6 +68,7 @@ const DEFAULTS: Prefs = {
   showNeck: true,
   guide: true,
   gameWait: false,
+  gamePart: 'notes',
   crowd: true,
   keySignatures: false,
   zoom: 1.1,

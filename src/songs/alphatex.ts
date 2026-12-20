@@ -4,7 +4,7 @@ import { backingKindFor, backingTracks, hasChords, type BackingKind } from './ba
 import { parseNotation, type ParsedBar } from './notation';
 import { lyricsOf, lyricSyllables } from './lyrics';
 import { harmonize, needsHarmony } from './harmonize';
-import { chordDefinitions, chordsOf } from './guitar-tex';
+import { chordDefinitions, chordsOf, guitarSound } from './guitar-tex';
 
 export const STYLE_ORDER = [
   'Raps originaux',
@@ -197,7 +197,7 @@ export function songToAlphaTex(song: Song, inst: Instrument, opts: { backing?: b
     `\\lyrics "${NAMES_PLACEHOLDER}"`,
     ...(lyricsOf(song) ? [lyricsLine(song, bars)] : []),
     `\\staff {score tabs}`,
-    `\\instrument ${inst.alphaTexInstrument}`,
+    `\\instrument ${inst.id === 'guitar' ? guitarSound(song) : inst.alphaTexInstrument}`,
     `\\tuning (${inst.tuningNames.join(' ')})`,
     // Guitare : diagrammes des accords du morceau (en tête et au-dessus des changements d'accord).
     ...(inst.id === 'guitar' ? chordDefinitions(chordsOf(bars)) : []),

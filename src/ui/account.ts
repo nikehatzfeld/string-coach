@@ -52,7 +52,10 @@ function openAccount(): void {
       await signIn(dlg.querySelector<HTMLInputElement>('#loginEmail')!.value.trim());
       msg.textContent = '📬 Lien envoyé : ouvre-le sur cet appareil pour te connecter.';
     } catch (err) {
-      msg.textContent = `Erreur : ${(err as Error).message}`;
+      const m = (err as Error).message || '';
+      msg.textContent = /fetch|network|load failed|réseau/i.test(m)
+        ? '⚠️ Le serveur des comptes ne répond pas en ce moment. Tes morceaux restent enregistrés sur cet appareil ; réessaie plus tard.'
+        : `Erreur : ${m}`;
     }
   });
 }
