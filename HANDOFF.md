@@ -155,3 +155,9 @@ Fichier à lire en premier pour reprendre le travail depuis n'importe quel appar
 - Une même note répétée au violon sans coupure d'archet nette peut demander « Suivante ▶ ».
 - Sur mobile, alphaTab affiche une mesure par ligne en portrait ; une vue horizontale défilante serait plus lisible.
 - Le bundle alphaTab pèse ~1,2 Mo (300 Ko compressé) ; à découper si le chargement mobile est lent.
+
+## Transcriptions des morceaux perso (20/12/2026)
+
+- Chaîne réutilisable : `tools/transcribe/` (procédure dans son README, skill `.claude/skills/transcrire-morceau`).
+- Recettes par morceau (riffs, grilles, `pack.json`) : chiffrées dans le coffre, `recettes-transcription.tar.gz`.
+- Pack « Mes morceaux » révision 2 : 7 morceaux + 2 boucles de riff, remplace les anciennes copies (`packRev`).

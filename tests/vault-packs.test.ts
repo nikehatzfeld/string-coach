@@ -7,6 +7,7 @@ describe('coffre : packs de morceaux', () => {
   it('reconnaît les packs et leurs instrus, pas les partitions', () => {
     expect(isPackFile(e('mes-morceaux.pack.json'))).toBe(true);
     expect(isPackFile(e('Seven_Nation_Army.instru.mp3'))).toBe(true);
+    expect(isPackFile(e('recettes-transcription.tar.gz'))).toBe(true);
     expect(isPackFile(e('chanson.gp5'))).toBe(false);
     expect(isPackFile(e('chanson.musicxml'))).toBe(false);
   });
