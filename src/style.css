@@ -883,7 +883,6 @@ button.primary[data-todo-open]:hover { background: color-mix(in srgb, var(--acce
 /* Guitare : Notes / Accords / Les deux, compact dans l'en-tête. */
 .player-top .gview { display: inline-flex; width: auto; flex: none; }
 .player-top .gview button { min-height: 36px; padding: 0.25em 0.75em; font-size: 0.9rem; white-space: nowrap; }
-.gchords [data-mode="step"], .gchords [data-mode="game"] { opacity: 0.45; }
 .player-top { flex-wrap: nowrap; }
 .player-top .ptitle { flex-direction: row; align-items: center; gap: 0.6rem; min-width: 0; }
 .player-top .ptitle h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }

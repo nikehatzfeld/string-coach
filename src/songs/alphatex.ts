@@ -43,6 +43,8 @@ export interface Song {
   id: string;
   title: string;
   composer: string;
+  /** Révision du morceau dans un pack du coffre : une révision plus récente remplace l’ancienne copie. */
+  packRev?: number;
   style: Style;
   level: Level;
   tempo: number;

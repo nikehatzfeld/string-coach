@@ -544,6 +544,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     (gView() === 'both' && bothToAlphaTex(song, songToAlphaTex(song, inst, { backing: false, keySignature: prefs.keySignatures }))) ||
     songToAlphaTex(song, inst, { keySignature: prefs.keySignatures });
   if (source.kind === 'library') {
+    v.setSpacing(chordView());
     v.loadTex(texFor(source.song), gTracks());
   } else {
     const bytes = source.data instanceof Uint8Array ? source.data : new Uint8Array(source.data);
@@ -631,7 +632,10 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   $('ksBtn').addEventListener('click', () => {
     prefs.keySignatures = !prefs.keySignatures;
     savePrefs();
-    if (source.kind === 'library') v.loadTex(texFor(source.song), gTracks());
+    if (source.kind === 'library') {
+      v.setSpacing(chordView());
+      v.loadTex(texFor(source.song), gTracks());
+    }
     $('ksBtn').setAttribute('aria-pressed', String(prefs.keySignatures));
   });
   $('back').addEventListener('click', () => exit());
@@ -805,13 +809,15 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     stopGame(false);
     stopMic();
     if (m !== 'live') api.stop();
-    if (chordView() && m === 'game' && source.kind === 'library') {
+    if (chordView() && m !== 'live' && source.kind === 'library') {
       // Jeu depuis la vue accords : on joue les accords ; depuis « les deux » : à deux.
-      prefs.gamePart = gView() === 'both' ? 'duo' : prefs.gamePart === 'notes' ? 'chords' : prefs.gamePart;
+      // Pas à pas : il se fait note par note, on repasse sur la tablature des notes.
+      if (m === 'game') prefs.gamePart = gView() === 'both' ? 'duo' : prefs.gamePart === 'notes' ? 'chords' : prefs.gamePart;
       prefs.guitarView = 'notes';
       savePrefs();
       showGtab();
-      v.loadTex(texFor(source.song), gTracks());
+      v.setSpacing(chordView());
+    v.loadTex(texFor(source.song), gTracks());
       v.setViewMode(prefs.views[inst.id]);
       judge = null;
       showGamePart();
@@ -841,7 +847,8 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       api.stop();
       setMode('live');
       // Accords : tablature seule ; notes : la vue choisie (partition + tablature par défaut).
-      v.loadTex(texFor(source.song), gTracks());
+      v.setSpacing(chordView());
+    v.loadTex(texFor(source.song), gTracks());
       v.setViewMode(gViewMode());
     }),
   );

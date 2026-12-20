@@ -83,6 +83,14 @@ export class ScoreView {
     this.api.render();
   }
 
+  /** Accords : mesures aérées (2 par ligne, 1 sur téléphone) pour que la tablature reste lisible. */
+  setSpacing(airy: boolean): void {
+    const d = this.api.settings.display;
+    d.barsPerRow = airy ? (window.innerWidth < 700 ? 1 : 2) : -1;
+    d.stretchForce = airy ? 1.5 : 1;
+    this.api.updateSettings();
+  }
+
   setZoom(scale: number): void {
     this.api.settings.display.scale = scale;
     this.api.updateSettings();
