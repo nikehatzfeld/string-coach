@@ -7,7 +7,7 @@ export interface Prefs {
   /** Affichage par instrument : au violon, la partition avec doigtés est plus claire que la tablature en demi-tons. */
   views: Record<InstrumentId, ViewMode>;
   /** Guitare : tablature de la mélodie (notes) ou des accords (diagrammes + grattage). */
-  guitarView: 'notes' | 'chords';
+  guitarView: 'notes' | 'chords' | 'both';
   tolerance: number;
   speed: number;
   /** Tempo choisi par morceau (BPM). */

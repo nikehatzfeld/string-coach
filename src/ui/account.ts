@@ -8,7 +8,8 @@ export function bindAccount(btn: HTMLButtonElement): void {
   const off = onCloudStatus((s) => {
     if (!btn.isConnected) return off();
     btn.hidden = !s.enabled;
-    btn.textContent = s.email ? `👤 ${s.email.split('@')[0]} ${LABEL[s.state] ?? ''}` : '👤 Se connecter';
+    btn.innerHTML = s.email ? `👤<span class="acc-l"> ${esc(s.email.split('@')[0])} ${LABEL[s.state] ?? ''}</span>` : '👤<span class="acc-l"> Se connecter</span>';
+    btn.title = s.email ?? 'Se connecter';
     btn.title = s.state === 'error' ? `Synchronisation impossible : ${s.message ?? ''}` : s.email ? 'Progression synchronisée sur tes appareils' : '';
   });
   btn.addEventListener('click', () => openAccount());

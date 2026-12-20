@@ -96,6 +96,8 @@ export function chordsToAlphaTex(song: Song, opts: { backing?: boolean; melody?:
   });
   const pattern = strumPattern(song.timeSignature);
   let shown: string | null = null;
+  // Sens de chaque coup, écrit en toutes lettres sous la tablature (↓ vers le bas, ↑ vers le haut).
+  const arrows: string[] = [];
   const body = grid.map((at) => {
     const toks: string[] = [];
     for (const [start, len, dir] of pattern) {
@@ -113,8 +115,8 @@ export function chordsToAlphaTex(song: Song, opts: { backing?: boolean; melody?:
           fx.push(`ch "${esc(c)}"`);
           shown = c;
         }
-        // ⊓ / V (coup vers le bas / le haut) et grattage joué en « brush » (cordes égrenées comme à la main).
-        if (notes) fx.push(...(s === start && dir === 'U' ? ['su', 'bu'] : ['sd', 'bd']));
+        // Sens du coup écrit en grand sous la tablature (↓ / ↑) plutôt qu'en petits signes.
+        if (notes) arrows.push(s === start && dir === 'U' ? '↑' : '↓');
         const f = fx.length ? `{${fx.join(' ')}}` : '';
         toks.push(`${notes ?? 'r'}.${DUR[n] ?? '8'}${f}`);
       }
@@ -131,6 +133,7 @@ export function chordsToAlphaTex(song: Song, opts: { backing?: boolean; melody?:
     `\\staff {tabs}`,
     `\\instrument ${guitarSound(song)}`,
     `\\tuning (E4 B3 G3 D3 A2 E2)`,
+    `\\lyrics "${arrows.join(' ')}"`,
     ...chordDefinitions(chordsOf(harm)),
   ].join('\n');
   const out = [`${header}\n${body.join(' |\n')}`];
@@ -188,4 +191,16 @@ export function chordChanges(song: Song): ChordChange[] {
     }
   });
   return out;
+}
+
+/**
+ * Notes et accords en même temps : la tablature de la mélodie (piste 0), puis celle des accords,
+ * puis l'accompagnement. `melodyTex` est la tablature de la mélodie (songToAlphaTex, sans accompagnement).
+ */
+export function bothToAlphaTex(song: Song, melodyTex: string): string | null {
+  const chords = chordsToAlphaTex(song, { melody: false });
+  if (!chords) return null;
+  const m = melodyTex.split(/(?=\\track )/);
+  const c = chords.split(/(?=\\track )/);
+  return [m[0], m[1], ...c.slice(1)].map((x) => x.trim()).join('\n');
 }

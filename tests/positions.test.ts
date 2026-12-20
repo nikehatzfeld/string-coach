@@ -56,7 +56,7 @@ describe('affichage', () => {
         const beats = score.tracks[0].staves[0].bars.flatMap((b) => b.voices[0].beats);
         for (const b of beats) {
           if (b.isRest) continue;
-          expect(b.lyrics?.length, `${song.id} : nom de note`).toBeTruthy();
+          if (inst !== G) expect(b.lyrics?.length, `${song.id} : nom de note`).toBeTruthy(); // guitare : la tablature suffit
           for (const n of b.notes) {
             if (n.isTieDestination) continue;
             // Guitare : la tablature suffit, pas de numéros de doigts.

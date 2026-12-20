@@ -880,18 +880,34 @@ details[open].badges-strip > summary h2::after, details[open].files-box > summar
 button.primary[data-todo-open] { background: transparent; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); box-shadow: none; }
 button.primary[data-todo-open]:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 
-/* Guitare : choix Notes / Accords, bien visible sous le titre. */
-.ptitle .gview { margin-top: 0.3rem; }
-.ptitle .gview button { min-height: 34px; padding: 0.25em 0.8em; font-size: 0.92rem; }
+/* Guitare : Notes / Accords / Les deux, compact dans l'en-tête. */
+.player-top .gview { display: inline-flex; width: auto; flex: none; }
+.player-top .gview button { min-height: 36px; padding: 0.25em 0.75em; font-size: 0.9rem; white-space: nowrap; }
 .gchords [data-mode="step"], .gchords [data-mode="game"] { opacity: 0.45; }
-.ptitle .gview { display: inline-flex; width: auto; }
-.ghelp { margin: 0.3rem 1rem; font-size: 0.9rem; color: var(--muted); }
-.player:not(.gchords) .ghelp { display: none; }
+.player-top { flex-wrap: nowrap; }
+.player-top .ptitle { flex-direction: row; align-items: center; gap: 0.6rem; min-width: 0; }
+.player-top .ptitle h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ptitle .pinst { align-self: center !important; }
+.toolbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.toolbar::-webkit-scrollbar { display: none; }
+.toolbar.open { flex-wrap: wrap; }
+.toolbar > * { flex: none; }
+/* Accords du morceau : gros diagrammes lisibles + légende claire. */
+.chord-strip { display: flex; align-items: center; gap: 1rem; padding: 0.4rem 0.9rem; border-bottom: 1px solid var(--border); background: rgba(21, 25, 37, 0.55); overflow-x: auto; }
+.player:not(.gchords) .chord-strip { display: none; }
+.chord-strip .cs-list { display: flex; gap: 0.6rem; flex: none; }
+.chord-strip .cs-legend { margin: 0; font-size: 0.88rem; color: var(--muted); line-height: 1.45; min-width: 14rem; }
+.chord-strip .cs-legend b { color: var(--text); font-size: 1rem; }
+@media (max-width: 760px) {
+  .player-top { flex-wrap: wrap; }
+  .player-top .gview { order: 5; }
+  .chord-strip { flex-wrap: wrap; gap: 0.4rem; }
+  .chord-strip .cs-legend { font-size: 0.8rem; }
+}
 /* Guitare : genres en accès direct */
 .genre-chips { display: flex; flex-wrap: wrap; gap: 0.45rem; margin: -0.2rem 0 0.9rem; }
 .genre-chips .chip small { opacity: 0.6; margin-left: 0.25rem; }
 .genre-chips .chip.on { background: var(--panel-2); border-color: var(--accent); }
-@media (max-width: 640px) { .ghelp { font-size: 0.78rem; margin: 0.2rem 0.6rem; } }
 
 /* Accordeur guitare guidé */
 .tn-guitar-mode .tuner-panel { width: min(460px, calc(100vw - 1.2rem)); }
@@ -1012,3 +1028,52 @@ body.in-player .tuner-float, body.in-player .metro { right: 0.75rem; bottom: 0.7
 }
 .player.mode-game.playing .gview { display: none; }
 @media (max-width: 760px) { .hype-meter { top: auto; bottom: 0.35rem; right: 0.6rem; width: 22%; } }
+
+/* ---------- Accueil épuré ---------- */
+.lib-bar { display: flex; flex-wrap: nowrap; gap: 0.5rem; align-items: center; }
+.lib-bar #search { flex: 1 1 auto; min-width: 0; }
+.lib-filters { position: relative; flex: none; }
+.lib-filters summary { list-style: none; cursor: pointer; padding: 0.5rem 0.9rem; border: 1px solid var(--border); border-radius: 999px; color: var(--muted); white-space: nowrap; }
+.lib-filters summary::-webkit-details-marker { display: none; }
+.lib-filters[open] summary { color: var(--text); border-color: var(--accent); }
+.lib-filters-pop { position: absolute; right: 0; top: calc(100% + 0.4rem); z-index: 20; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.7rem; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4); min-width: 13rem; }
+.lib-bar .count { color: var(--muted); font-size: 0.85rem; flex: none; }
+.genre-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0.6rem 0 0.9rem; padding-bottom: 2px; }
+.genre-chips::-webkit-scrollbar { display: none; }
+.genre-chips .chip { flex: none; padding: 0.3rem 0.75rem; font-size: 0.88rem; }
+.card .cicon { display: none; }
+.home-views { gap: 0.2rem; padding-top: 0.3rem; padding-bottom: 0.3rem; }
+.home-views button { font-size: 0.9rem; padding: 0.35em 0.8em; min-height: 34px; }
+.home-top { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+/* Lecteur guitare : le manche laisse la place aux accords et à la tablature. */
+.player.gchords.mode-live .neck { display: none !important; }
+@media (max-width: 760px) {
+  .chord-strip .chord-diagram svg { width: 64px; }
+  .chord-strip .cd-name { font-size: 0.8rem; }
+  .chord-strip .cs-legend { font-size: 0.74rem; line-height: 1.35; }
+  .player-top .gview button { font-size: 0.82rem; padding: 0.2em 0.55em; min-height: 32px; }
+  .player-top .modes button { min-height: 34px; }
+  .home-views { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .home-views button { flex: none; }
+}
+@media (max-width: 760px) {
+  .home-top { flex-wrap: wrap; gap: 0.45rem; }
+  .home-top .brand h1 { font-size: 1.05rem; }
+  .home-top .brand { order: 1; }
+  .home-top .main-actions { order: 2; }
+  .home-top .main-actions button { min-height: 36px; padding: 0.3em 0.65em; font-size: 0.88rem; }
+  .home-top .menu { order: 3; }
+  .home-top .account { order: 4; min-height: 36px; padding: 0.3em 0.6em; }
+  .home-top .account .acc-l { display: none; }
+  .home-top > .seg { order: 5; flex-basis: 100%; }
+  .home-top > .seg button { flex-direction: row; white-space: nowrap; font-size: 0.85rem; padding: 0.35em 0.4em; min-height: 36px; gap: 0.25rem; }
+  .home-top #toChords { display: none; }
+  .player-top { gap: 0.4rem; padding: 0.35rem 0.6rem; }
+  .player-top .modes button { font-size: 0.8rem; padding: 0.3em 0.5em; }
+}
+@media (max-width: 760px) {
+  .player-top .ptitle { flex: 1 1 60%; }
+  .player-top .ptitle .pinst:not(select) { display: none; }
+  .chord-strip .chord-diagram.cd-md svg { width: 56px; height: auto; }
+  .chord-strip .chord-diagram { min-width: 0; padding: 0; }
+}

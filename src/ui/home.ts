@@ -98,17 +98,23 @@ export async function renderHome(app: HTMLElement, open: OpenFn, onCourse: () =>
       default:
         return `<section>
           <div class="lib-bar">
-            <input id="search" type="search" placeholder="🔎 Rechercher" value="${esc(filters.search)}" />
-            <select id="styleSel" aria-label="Style"><option value="">🎼 Tous les styles</option>${styleChips(mine, prefs.instrument === 'voice', guitar)
-              .filter(([, n]) => n)
-              .map(([st, n]) => `<option value="${esc(st)}" ${filters.style === st ? 'selected' : ''}>${STYLE_LOOK[st]?.icon ?? ''} ${esc(st)} (${n})</option>`)
-              .join('')}</select>
-            <select id="lvlSel" aria-label="Niveau">${[0, 1, 2, 3, 4, 5].map((l) => `<option value="${l}" ${(filters.level ?? 0) === l ? 'selected' : ''}>${l ? LEVEL_LABEL[l] : '📶 Tous niveaux'}</option>`).join('')}</select>
-            <select id="kindSel" aria-label="Sélection"><option value="">Tous les morceaux</option><option value="famous" ${filters.famous ? 'selected' : ''}>⭐ Incontournables</option><option value="full" ${filters.full ? 'selected' : ''}>📜 Morceaux complets</option></select>
-            <span class="count">${songs.length} morceau${songs.length > 1 ? 'x' : ''}</span>
-            ${filtered ? '<button class="chip reset-filters" data-reset>✕ Effacer les filtres</button>' : ''}
+            <input id="search" type="search" placeholder="🔎 Rechercher un morceau" value="${esc(filters.search)}" />
+            <details class="lib-filters" ${filters.level || filters.famous || filters.full ? 'open' : ''}>
+              <summary>Filtres${filters.level || filters.famous || filters.full ? ' •' : ''}</summary>
+              <div class="lib-filters-pop">
+                <select id="lvlSel" aria-label="Niveau">${[0, 1, 2, 3, 4, 5].map((l) => `<option value="${l}" ${(filters.level ?? 0) === l ? 'selected' : ''}>${l ? LEVEL_LABEL[l] : 'Tous niveaux'}</option>`).join('')}</select>
+                <select id="kindSel" aria-label="Sélection"><option value="">Tous les morceaux</option><option value="famous" ${filters.famous ? 'selected' : ''}>⭐ Incontournables</option><option value="full" ${filters.full ? 'selected' : ''}>📜 Morceaux complets</option></select>
+              </div>
+            </details>
+            <span class="count">${songs.length}</span>
+            ${filtered ? '<button class="chip reset-filters" data-reset aria-label="Effacer les filtres">✕</button>' : ''}
           </div>
-          ${guitar ? `<div class="genre-chips" role="group" aria-label="Genres guitare">${GUITAR_GENRES.filter((g) => mine.some((s) => s.style === g)).map((g) => `<button class="chip ${filters.style === g ? 'on' : ''}" data-genre="${esc(g)}">${STYLE_LOOK[g]?.icon ?? ''} ${esc(g)} <small>${mine.filter((s) => s.style === g).length}</small></button>`).join('')}</div>` : ''}
+          <div class="genre-chips" role="group" aria-label="Styles"><button class="chip ${filters.style ? '' : 'on'}" data-genre="">Tous</button>${(guitar
+            ? GUITAR_GENRES.filter((g) => mine.some((s) => s.style === g)).map((g) => [g, mine.filter((s) => s.style === g).length] as [string, number])
+            : styleChips(mine, prefs.instrument === 'voice', guitar).filter(([, n]) => n)
+          )
+            .map(([st, n]) => `<button class="chip ${filters.style === st ? 'on' : ''}" data-genre="${esc(st)}">${STYLE_LOOK[st]?.icon ?? ''} ${esc(st)} <small>${n}</small></button>`)
+            .join('')}</div>
           <div class="grid">${songs.map((s) => songCard(s)).join('')}</div>
         </section>`;
     }
@@ -168,12 +174,8 @@ export async function renderHome(app: HTMLElement, open: OpenFn, onCourse: () =>
     savePrefs();
     rerender();
   });
-  app.querySelector<HTMLSelectElement>('#styleSel')?.addEventListener('change', (e) => {
-    filters.style = (e.target as HTMLSelectElement).value || null;
-    rerender();
-  });
   on(app, '[data-genre]', 'click', (b) => {
-    filters.style = filters.style === b.dataset.genre ? null : b.dataset.genre!;
+    filters.style = !b.dataset.genre || filters.style === b.dataset.genre ? null : b.dataset.genre;
     rerender();
   });
   on(app, '[data-reset]', 'click', () => {
