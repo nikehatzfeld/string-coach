@@ -3,8 +3,9 @@ import { deleteAudio, loadAudio, saveAudio } from '../state/audio-store';
 import { deletedUserSongs, saveUserSong, userSongs } from '../state/user-songs';
 import type { VaultEntry } from './crypto';
 
-/** Fichiers du coffre qui ne s'ouvrent pas seuls : packs de morceaux et leurs instrus. */
-export const isPackFile = (e: VaultEntry) => /\.pack\.json$/i.test(e.fileName) || /\.(mp3|ogg|m4a|wav)$/i.test(e.fileName);
+/** Fichiers du coffre qui ne s'ouvrent pas seuls : packs de morceaux, leurs instrus, archives (recettes de transcription). */
+export const isPackFile = (e: VaultEntry) =>
+  /\.pack\.json$/i.test(e.fileName) || /\.(mp3|ogg|m4a|wav)$/i.test(e.fileName) || /\.(tar\.gz|tgz|zip)$/i.test(e.fileName);
 
 /**
  * Ajoute à « Mes morceaux » les morceaux des packs du coffre (partition + instru),

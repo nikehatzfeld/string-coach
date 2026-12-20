@@ -3,13 +3,14 @@
  *   npm run vault -- add chemin/vers/morceau.gp autre.musicxml
  *   npm run vault -- list
  *   npm run vault -- remove <id>
+ *   npm run vault -- get <id ou nom de fichier> [dossier]   (déchiffre un fichier du coffre, ex. les recettes de transcription)
  * Le mot de passe est demandé au clavier (ou lu dans VAULT_PASSWORD). Il n'est jamais écrit sur disque.
  * Fichiers produits : public/vault/vault.json et public/vault/<id>.bin, à committer.
  */
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { addToVault, createVault, removeFromVault, unlockVault, type VaultEntry, type VaultFile } from '../src/vault/crypto';
+import { addToVault, createVault, decryptBytes, removeFromVault, unlockVault, type VaultEntry, type VaultFile } from '../src/vault/crypto';
 
 const DIR = join(import.meta.dirname, '..', 'public', 'vault');
 const VAULT = join(DIR, 'vault.json');
@@ -32,8 +33,8 @@ function ask(question: string): Promise<string> {
 
 async function main() {
   const [cmd, ...args] = process.argv.slice(2);
-  if (!cmd || !['add', 'list', 'remove'].includes(cmd)) {
-    console.log('Usage : npm run vault -- add <fichiers…> | list | remove <id>');
+  if (!cmd || !['add', 'list', 'remove', 'get'].includes(cmd)) {
+    console.log('Usage : npm run vault -- add <fichiers…> | list | remove <id> | get <id|fichier> [dossier]');
     process.exit(1);
   }
   mkdirSync(DIR, { recursive: true });
@@ -56,6 +57,16 @@ async function main() {
   if (cmd === 'list') {
     for (const e of entries) console.log(`${e.id}  ${e.name}  (${e.fileName}, ${Math.round(e.size / 1024)} Ko)`);
     console.log(`${entries.length} morceau(x).`);
+    return;
+  }
+  if (cmd === 'get') {
+    const e = entries.find((x) => x.id === args[0] || x.fileName === args[0]);
+    if (!e) throw new Error(`Introuvable : ${args[0]}`);
+    const outDir = args[1] ?? '.';
+    mkdirSync(outDir, { recursive: true });
+    const data = await decryptBytes(key, new Uint8Array(readFileSync(join(DIR, `${e.id}.bin`))));
+    writeFileSync(join(outDir, e.fileName), data);
+    console.log(`Déchiffré : ${join(outDir, e.fileName)} (ne pas committer ce fichier en clair)`);
     return;
   }
   if (cmd === 'remove') {

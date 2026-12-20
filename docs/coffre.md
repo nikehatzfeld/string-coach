@@ -54,3 +54,11 @@ npm run vault -- add mon-pack.pack.json *.instru.mp3
 Au déverrouillage (onglet « Mes morceaux » ou « Fichiers & coffre »), les morceaux du pack sont ajoutés à « Mes morceaux » avec leur instru, sur l'appareil. Un morceau que tu as supprimé n'est pas remis.
 
 Pour livrer une nouvelle version d'un morceau déjà importé, garde son `id`, augmente son `packRev` (et change l'`audio.id` si l'instru change) : au prochain déverrouillage, l'ancienne copie et son ancienne instru sont remplacées.
+
+## Récupérer un fichier du coffre
+
+```bash
+npm run vault -- get <id ou nom de fichier> [dossier]
+```
+
+Exemple : `npm run vault -- get recettes-transcription.tar.gz vault-src/transcribe` (recettes de transcription, voir `tools/transcribe/README.md`). Le fichier déchiffré reste hors dépôt (`vault-src/` est ignoré).
