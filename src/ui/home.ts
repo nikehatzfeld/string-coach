@@ -12,6 +12,7 @@ import type { Song } from '../songs/alphatex';
 import { prefs, savePrefs } from '../state/prefs';
 import { fetchEntry, loadVault, lock, prepareAddition, unlock, type VaultState } from '../vault/vault-client';
 import { WrongPasswordError } from '../vault/crypto';
+import { isPackFile, syncVaultPacks } from '../vault/vault-packs';
 import { deleteImport, listImports, saveImport } from './imports-store';
 import { download, esc, LEVEL_LABEL, on, ring, starsHtml, STYLE_LOOK } from './dom';
 import type { Source } from './player';
@@ -30,12 +31,24 @@ interface Filters {
   full: boolean;
 }
 let menuCloser = false;
+let packsSynced = false;
 const filters: Filters = { style: null, level: null, search: '', full: false, famous: false };
 
 export type OpenFn = (s: Source, mode?: 'live' | 'step' | 'game') => void;
 
 export async function renderHome(app: HTMLElement, open: OpenFn, onCourse: () => void = () => {}, onExercises: () => void = () => {}, onHarmony: () => void = () => {}, onChords: () => void = () => {}, onVoice: () => void = () => {}, onAcademy: () => void = () => {}): Promise<void> {
   const [imports, vault] = await Promise.all([listImports(), loadVault()]);
+  // Morceaux rangés dans le coffre (packs chiffrés) : ajoutés à « Mes morceaux » au déverrouillage.
+  if (vault.status === 'unlocked' && !packsSynced) {
+    packsSynced = true;
+    try {
+      const n = await syncVaultPacks(vault.entries, fetchEntry);
+      if (n) toast(`🔓 ${n} morceau${n > 1 ? 'x' : ''} du coffre ajouté${n > 1 ? 's' : ''} à « Mes morceaux ».`);
+    } catch (err) {
+      packsSynced = false;
+      toast(`Coffre : ${esc((err as Error).message)}`);
+    }
+  }
   const recent = Object.entries(progress.songs)
     .sort((a, b) => b[1].lastPlayed - a[1].lastPlayed)
     .map(([id]) => LIBRARY.find((s) => s.id === id))
@@ -81,7 +94,7 @@ export async function renderHome(app: HTMLElement, open: OpenFn, onCourse: () =>
         return `${reviews.length ? `<section><h2>🔁 À réviser aujourd'hui <span class="muted">J+1, J+3, J+7, J+14, puis tous les mois</span></h2><div class="grid">${reviews.map((s) => songCard(s)).join('')}</div></section>` : ''}
           <section><h2>Joués récemment</h2>${recent.length ? `<div class="grid">${recent.map((s) => songCard(s)).join('')}</div>` : '<p class="hint">Aucun morceau joué pour l’instant.</p>'}</section>`;
       case 'mine':
-        return `<section><div class="view-bar"><span class="muted">Transcriptions et morceaux importés en JSON / MIDI, jouables à tous les instruments.</span><button id="toTranscribe2" class="primary">🎧 Transcrire un morceau</button></div>
+        return `${vault.status === 'locked' ? `<section class="vault mine-vault"><h2>🔐 Mes morceaux protégés</h2>${unlockForm()}</section>` : ''}<section><div class="view-bar"><span class="muted">Transcriptions et morceaux importés en JSON / MIDI, jouables à tous les instruments.</span><button id="toTranscribe2" class="primary">🎧 Transcrire un morceau</button></div>
           ${personal.length ? `<div class="grid">${personal.map((s) => songCard(s)).join('')}</div>` : '<p class="hint">Aucun morceau personnel : transcris un mp3 avec 🎧 Transcrire.</p>'}</section>`;
       case 'files':
         return `<section id="vault" class="vault">${vaultHtml(vault)}</section>
@@ -280,6 +293,14 @@ function songCard(s: Song): string {
 }
 
 // ---------- Coffre ----------
+const unlockForm = () => `
+        <form id="vUnlock" class="vault-unlock">
+          <input id="vPass" type="password" placeholder="Mot de passe du coffre" autocomplete="current-password" required />
+          <label class="check"><input id="vRemember" type="checkbox" checked /> Rester déverrouillé sur cet appareil</label>
+          <button class="primary" type="submit">🔓 Déverrouiller</button>
+          <span id="vMsg" class="hint"></span>
+        </form>`;
+
 function vaultHtml(v: VaultState): string {
   const head = `<h2>🔒 Mon coffre <span class="muted">chansons protégées, chiffrées</span></h2>`;
   const addTool = (label: string) => `
@@ -299,20 +320,17 @@ function vaultHtml(v: VaultState): string {
       return `${head}<p class="hint">${esc(v.message)}</p>`;
     case 'locked':
       return `${head}
-        <form id="vUnlock" class="vault-unlock">
-          <input id="vPass" type="password" placeholder="Mot de passe du coffre" autocomplete="current-password" required />
-          <label class="check"><input id="vRemember" type="checkbox" /> Rester déverrouillé sur cet appareil</label>
-          <button class="primary" type="submit">🔓 Déverrouiller</button>
-          <span id="vMsg" class="hint"></span>
-        </form>`;
-    case 'unlocked':
+        ${unlockForm()}`;
+    case 'unlocked': {
+      const files = v.entries.filter((e) => !isPackFile(e));
       return `${head}
-        <div class="vault-bar"><span class="muted">${v.entries.length} chanson${v.entries.length > 1 ? 's' : ''}</span><button id="vLock">🔒 Verrouiller</button></div>
-        <div class="grid">${v.entries
+        <div class="vault-bar"><span class="muted">${files.length} fichier${files.length > 1 ? 's' : ''}${files.length < v.entries.length ? ' · tes morceaux transcrits sont dans « Mes morceaux »' : ''}</span><button id="vLock">🔒 Verrouiller</button></div>
+        <div class="grid">${files
           .map((e) => `<button class="card" data-vault="${e.id}" style="--hue:${STYLE_LOOK.Coffre.hue}"><span class="cicon">🔐</span><span class="style">Coffre</span><strong>${esc(e.name)}</strong>
           <span class="card-foot">${progress.songs[`vault:${e.id}`] ? starsHtml(progress.songs[`vault:${e.id}`].stars) : '<span class="new">Nouveau</span>'}</span></button>`)
           .join('')}</div>
         ${addTool('➕ Ajouter des chansons')}`;
+    }
   }
 }
 
@@ -324,6 +342,8 @@ function bindVault(app: HTMLElement, v: VaultState, open: OpenFn, rerender: () =
     msg.textContent = 'Déverrouillage…';
     try {
       await unlock(app.querySelector<HTMLInputElement>('#vPass')!.value, app.querySelector<HTMLInputElement>('#vRemember')!.checked);
+      msg.textContent = 'Ajout de tes morceaux…';
+      packsSynced = false;
       rerender();
     } catch (err) {
       msg.textContent = err instanceof WrongPasswordError ? 'Mot de passe incorrect.' : 'Impossible d’ouvrir le coffre.';
@@ -331,6 +351,7 @@ function bindVault(app: HTMLElement, v: VaultState, open: OpenFn, rerender: () =
   });
   app.querySelector('#vLock')?.addEventListener('click', () => {
     lock();
+    packsSynced = false;
     rerender();
   });
   if (v.status === 'unlocked') {
