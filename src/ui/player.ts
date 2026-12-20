@@ -36,7 +36,7 @@ import { recorderTip } from '../songs/recorder';
 import { chartFromSong } from '../courses/chords-content';
 import { bothToAlphaTex, chordChanges, chordsToAlphaTex, strumPattern } from '../songs/guitar-tex';
 import { ChordJudge, type ChordEvent } from '../game/chord-judge';
-import { ChordListener, matchChord } from '../practice/chord-detector';
+import { ChordListener, chordHeardLoosely, matchChord } from '../practice/chord-detector';
 import { chordNameFr } from '../songs/chords';
 import { chordDiagram } from './chord-diagram';
 import { Fingerboard, suggestedFinger, type BoardNote } from './fingerboard';
@@ -114,22 +114,36 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
           ? `<select id="instSel" class="pinst" aria-label="Instrument">${(['voice', 'recorder', 'violin', 'guitar'] as const).map((id) => `<option value="${id}" ${prefs.instrument === id ? 'selected' : ''}>${INSTRUMENTS[id].icon} ${INSTRUMENTS[id].label}</option>`).join('')}</select>`
           : `<span class="pinst muted">${inst.icon} ${inst.label}</span>`
       }</div>
-      ${gChords ? `<div class="seg gview" role="group" aria-label="Tablature"><button data-gtab="notes" aria-pressed="${gView() === 'notes'}" title="La mélodie, note par note (corde et case)">🎵 Notes</button><button data-gtab="chords" aria-pressed="${gView() === 'chords'}" title="Les accords à gratter (↓ ↑)">🎸 Accords</button><button data-gtab="both" aria-pressed="${gView() === 'both'}" title="La mélodie et les accords l'une sous l'autre">Les deux</button></div>` : ''}
       <div class="seg modes" role="group" aria-label="Mode">
-        <button data-mode="live">🎧 Écoute</button>
-        <button data-mode="step">🎯 Pas à pas</button>
-        <button data-mode="game">🎮 Jeu & play-along</button>
+        <button data-mode="live" title="Écouter le morceau">🎧<span class="ml"> Écoute</span></button>
+        <button data-mode="step" title="Pas à pas, avec l'accordeur">🎯<span class="ml"> Pas à pas</span></button>
+        <button data-mode="game" title="Jeu façon Guitar Hero et play-along">🎮<span class="ml"> Jeu</span></button>
       </div>
-    </header>
     <div class="toolbar">
+      ${gChords ? `<div class="seg gview no-game" role="group" aria-label="Tablature"><button data-gtab="notes" aria-pressed="${gView() === 'notes'}" title="La mélodie, note par note (corde et case)">🎵 Notes</button><button data-gtab="chords" aria-pressed="${gView() === 'chords'}" title="Les accords à gratter (↓ ↑)">🎸 Accords</button><button data-gtab="both" aria-pressed="${gView() === 'both'}" title="La mélodie et les accords l'une sous l'autre">Les deux</button></div>` : ''}
       <button id="play" class="primary only-live" disabled>▶ Lecture</button>
       <button id="stop" class="only-live" disabled aria-label="Stop">■</button>
       <div class="bpm" role="group" aria-label="Tempo">
         <button id="bpmDown" aria-label="Ralentir de 5 BPM">−</button>
-        <label>♩ = <input id="bpm" type="number" min="30" max="240" step="1" inputmode="numeric" aria-label="Tempo en BPM" /> BPM</label>
+        <label title="Tempo (BPM)">♩ <input id="bpm" type="number" min="30" max="240" step="1" inputmode="numeric" aria-label="Tempo en BPM" /></label>
         <button id="bpmUp" aria-label="Accélérer de 5 BPM">+</button>
-        <input id="bpmRange" class="more" type="range" min="30" max="240" step="1" aria-label="Tempo" />
+        <label class="more">♩ Tempo <input id="bpmRange" type="range" min="30" max="240" step="1" aria-label="Tempo" /></label>
         <button id="bpmReset" class="ghost more" title="Tempo d'origine">↺</button>
+      </div>
+      <div class="game-opts only-game">
+      <div class="game-views seg" role="group" aria-label="Affichage du jeu">
+        <button data-gview="highway" title="Piste façon Guitar Hero" aria-pressed="${prefs.gameView === 'highway'}">🎮</button>
+        <button data-gview="score" title="Partition (play-along)" aria-pressed="${prefs.gameView === 'score'}">🎼</button>
+      </div>
+      <div class="seg gpace" role="group" aria-label="Rythme du jeu">
+        <button data-pace="rythme" aria-pressed="${!prefs.gameWait}" title="La musique avance en rythme : joue chaque note à temps">▶<span class="ml"> En rythme</span></button>
+        <button data-pace="note" aria-pressed="${prefs.gameWait}" title="Note par note : la musique s'arrête sur chaque note et repart dès que tu la joues juste">👣<span class="ml"> Note par note</span></button>
+      </div>
+      ${gChords ? `<div class="seg gpart" role="group" aria-label="Je joue">
+        <button data-gpart="notes" title="Tu joues la mélodie, note par note">🎵 Notes</button>
+        <button data-gpart="chords" title="Tu grattes les accords (diagrammes et sens du grattage)">🎸 Accords</button>
+        <button data-gpart="duo" title="À deux : l'un joue la mélodie, l'autre les accords">👥 À deux</button>
+      </div>` : ''}
       </div>
       <select id="section" aria-label="Partie à travailler" hidden></select>
       <span id="rangeBox" class="range-box" hidden>mes. <input id="rFrom" type="number" min="1" inputmode="numeric" aria-label="Première mesure" /> à <input id="rTo" type="number" min="1" inputmode="numeric" aria-label="Dernière mesure" /> <button id="rOnce" title="Écouter ce passage une fois">▶ Une fois</button> <button id="rOk" class="primary" title="Travailler ces mesures en boucle">🔁 En boucle</button></span>
@@ -173,6 +187,8 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       <label class="no-live more" title="Fréquence du La : 440 Hz standard, ou celle de ton accordage">La = <input id="a4" type="number" min="415" max="466" step="0.5" value="${prefs.a4}" /> Hz</label>
       <label class="no-live more">🎤 <select id="micSel" aria-label="Micro"><option value="">Micro par défaut</option></select></label>
     </div>
+    <div id="morePanel" class="more-panel" hidden></div>
+    </header>
     <div id="micHelp" class="mic-help" role="status" hidden></div>
     <div id="voiceMsg" class="voice-msg" role="status" hidden></div>
     <div id="lyrics"></div>
@@ -199,21 +215,6 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       </div>
     </section>
     <section id="game" class="game only-game">
-      <div class="game-opts">
-      <div class="game-views seg" role="group" aria-label="Affichage du jeu">
-        <button data-gview="highway" aria-pressed="${prefs.gameView === 'highway'}">🎮 Piste</button>
-        <button data-gview="score" aria-pressed="${prefs.gameView === 'score'}">🎼 Partition</button>
-      </div>
-      <div class="seg gpace" role="group" aria-label="Rythme du jeu">
-        <button data-pace="rythme" aria-pressed="${!prefs.gameWait}" title="La musique avance en rythme : joue chaque note à temps">▶ En rythme</button>
-        <button data-pace="note" aria-pressed="${prefs.gameWait}" title="Note par note : la musique s'arrête sur chaque note et repart dès que tu la joues juste">👣 Note par note</button>
-      </div>
-      ${gChords ? `<div class="seg gpart" role="group" aria-label="Je joue">
-        <button data-gpart="notes" title="Tu joues la mélodie, note par note">🎵 Je joue les notes</button>
-        <button data-gpart="chords" title="Tu grattes les accords (diagrammes et sens du grattage)">🎸 Je joue les accords</button>
-        <button data-gpart="duo" title="À deux : l'un joue la mélodie, l'autre les accords">👥 À deux</button>
-      </div>` : ''}
-      </div>
       <div id="gFlash" class="g-flash"></div>
       <div class="arena">
         <canvas id="stage" class="stage" ${prefs.crowd ? '' : 'hidden'}></canvas>
@@ -635,9 +636,19 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   });
   $('back').addEventListener('click', () => exit());
   const toolbar = app.querySelector<HTMLElement>('.toolbar')!;
+  // Réglages secondaires : rangés dans un panneau sous le ⚙, l'en-tête reste sur une seule ligne.
+  const morePanel = $('morePanel');
+  // ⚙ toujours visible au bout de la ligne, même si la barre défile.
+  morePanel.before($('moreBtn'));
+  for (const el of [...toolbar.querySelectorAll<HTMLElement>('.more'), $('gLat').closest('label'), document.getElementById('instSel')]) if (el) morePanel.append(el);
+  root.addEventListener('pointerdown', (e) => {
+    if (morePanel.hidden || morePanel.contains(e.target as Node) || $('moreBtn').contains(e.target as Node)) return;
+    morePanel.hidden = true;
+    $('moreBtn').setAttribute('aria-expanded', 'false');
+  });
   $('moreBtn').addEventListener('click', () => {
-    const open = !toolbar.classList.contains('open');
-    toolbar.classList.toggle('open', open);
+    const open = morePanel.hidden;
+    morePanel.hidden = !open;
     $('moreBtn').setAttribute('aria-expanded', String(open));
   });
 
@@ -1210,6 +1221,10 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   let ambLast = 0;
   /** Ce qu'on attend pour relancer la musique (mode « la musique m'attend »). */
   let waiting: (() => boolean) | null = null;
+  let waitSince = 0;
+  let waitSkip: (() => void) | null = null;
+  /** Dernière hauteur entendue pendant le jeu (MIDI flottant). */
+  let lastGameHeard: number | null = null;
   // Guitare : je joue les notes, les accords, ou à deux.
   const gamePart = (): 'notes' | 'chords' | 'duo' => (gChords ? prefs.gamePart : 'notes');
   let chordJudge: ChordJudge | null = null;
@@ -1275,7 +1290,8 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
         if (!gameRunning || !chordJudge || !highway) return;
         const eff = highway.tick - prefs.latencyMs * ticksPerMs;
         const c = chordJudge.current(eff);
-        const r = chroma && c ? matchChord(chroma, c.name) : null;
+        const r = chroma && c ? { ...matchChord(chroma, c.name), loose: chordHeardLoosely(chroma, c.name) } : null;
+        if (r) r.ok = r.ok || r.loose;
         $('crHeard').innerHTML = !chroma ? '…' : r && c ? (r.ok ? `✔ ${esc(chordNameFr(c.name))}` : `j'entends <strong>${esc(chordNameFr(r.best))}</strong>`) : '';
         const keeper = gamePart() === 'chords' ? gameKeeper : chordKeeper;
         for (const ev of chordJudge.update(eff, r ? r.ok : null)) {
@@ -1312,28 +1328,50 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     // La musique attend la bonne note (ou le bon accord) : pause juste après le moment prévu, reprise dès qu'on la joue.
     if (!gameRunning || !judge || !highway) return;
     if (waiting) {
-      if (waiting()) {
+      const timeout = now - waitSince > 4000;
+      if (waiting() || timeout) {
+        // Pas reconnu au bout de 4 s : on passe (la note compte comme ratée), pour ne jamais rester bloqué.
+        if (timeout) waitSkip?.();
         waiting = null;
+        waitSkip = null;
         setWaitMsg('');
         api.play();
       }
       return;
     }
     if (!prefs.gameWait || api.playerState !== 1) return;
-    const pause = (done: () => boolean, msg: string) => {
+    const pause = (done: () => boolean, msg: string, skip?: () => void) => {
       waiting = done;
+      waitSkip = skip ?? null;
+      waitSince = now;
       api.pause();
       syncInstru(lastTick, false);
       setWaitMsg(msg);
     };
     if (gamePart() === 'chords') {
       const c = chordJudge?.current(highway.tick - prefs.latencyMs * ticksPerMs);
-      if (c && !c.judged && c.ok < 4 && highway.tick >= c.tick + (prefs.latencyMs + 150) * ticksPerMs) pause(() => c.ok >= 4, `⏸ Gratte ${chordNameFr(c.name)}`);
+      if (c && !c.judged && c.ok < 2 && highway.tick >= c.tick + (prefs.latencyMs + 150) * ticksPerMs) pause(() => c.ok >= 2, `⏸ Gratte ${chordNameFr(c.name)}`, () => (c.ok = 2));
       return;
     }
     const n = judge.notes.find((x) => !x.judged);
     if (n && highway.tick >= n.tick + (prefs.latencyMs + 20) * ticksPerMs)
-      pause(() => !!n.judged, `⏸ Joue ${n.name ?? n.label}${inst.kind === 'strings' ? ` (${inst.id === 'violin' ? 'doigt' : 'case'} ${n.label})` : ''}`);
+      pause(() => {
+        // Note par note : une seule image à peu près juste (± 1 demi-ton, n'importe quelle octave) suffit.
+        if (!n.judged && lastGameHeard !== null && Math.abs(centsToNearestOctave((lastGameHeard - n.midi) * 100)) <= 100) {
+          n.judged = 'good';
+          gameKeeper.register('good');
+          hype.hit('good');
+          highway!.feedback(n, 'good');
+          flash('good', n.name);
+          updateGameHud();
+        }
+        return !!n.judged;
+      }, `⏸ Joue ${n.name ?? n.label}${inst.kind === 'strings' ? ` (${inst.id === 'violin' ? 'doigt' : 'case'} ${n.label})` : ''}`, () => {
+        n.judged = 'miss';
+        gameKeeper.register('miss');
+        highway!.feedback(n, 'miss');
+        updateGameHud();
+      });
   }
 
   function buildGameNotes(): GameNote[] {
@@ -1394,7 +1432,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       updateGameHud();
       return;
     }
-    judge = new GameJudge(notes, { latencyMs: prefs.latencyMs, toleranceCents: Math.max(40, prefs.tolerance + 10) });
+    judge = new GameJudge(notes, { latencyMs: prefs.latencyMs, toleranceCents: Math.max(60, prefs.tolerance + 25), lateMs: 320, earlyMs: 200 });
     const lanes = inst.kind === 'strings' ? [...inst.stringNamesFr].reverse() : ['Do', 'Ré', 'Mi', 'Fa', 'Sol', 'La', 'Si'];
     highway = new Highway($<HTMLCanvasElement>('highway'), notes, lanes);
     highway.sync(notes[0] ? notes[0].tick - 960 * 2 : 0, ticksPerMs, false);
@@ -1463,6 +1501,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     const ok = part === 'chords' || (await startMic((r) => {
       if (!gameRunning || !judge || !highway) return;
       const heard = r.freq ? freqToMidiFloat(r.freq, prefs.a4) : null;
+      lastGameHeard = heard;
       if (highway instanceof SingLane) highway.heard = heard;
       for (const ev of judge.update(heard, highway.tick, highway.speed, r.rms)) {
         const lane = ev.note.lane;

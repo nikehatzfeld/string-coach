@@ -28,6 +28,7 @@ export const STYLE_ORDER = [
   'Chants & cantiques',
   'Gospel & jazz',
   'Blues',
+  'Cordes à vide',
   'Rock & riffs',
   'Guitare classique',
   'Fêtes',

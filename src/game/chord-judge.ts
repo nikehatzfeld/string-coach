@@ -13,7 +13,7 @@ export interface ChordEvent {
 
 /** Note d'un accord selon la part du temps où il a été reconnu. */
 export function judgeRatio(r: number): Judgment {
-  return r >= 0.45 ? 'perfect' : r >= 0.2 ? 'good' : 'miss';
+  return r >= 0.3 ? 'perfect' : r >= 0.08 ? 'good' : 'miss';
 }
 
 /** Arbitre des accords : écoute pendant toute la durée de chaque accord, note à la fin. */
