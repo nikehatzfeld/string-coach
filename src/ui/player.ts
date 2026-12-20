@@ -12,6 +12,7 @@ import { MicPitchDetector, type PitchReading } from '../practice/pitch-detector'
 import { StepTrainer, type StepTarget, type TrainerUpdate } from '../practice/step-trainer';
 import { GameJudge, type GameNote } from '../game/judge';
 import { Highway } from '../game/highway';
+import { CrowdSound, Hype, Stage } from '../game/crowd';
 import { checkBadges, recordResult } from '../game/progress';
 import type { Exercise } from '../songs/exercise-bank';
 import { ScoreKeeper, type Judgment } from '../game/scoring';
@@ -197,16 +198,23 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
         <button data-gview="score" aria-pressed="${prefs.gameView === 'score'}">🎼 Partition (play-along)</button>
       </div>
       <div id="gFlash" class="g-flash"></div>
-      <div class="hud">
-        <div><span class="hud-label">Score</span><strong id="gScore">0</strong></div>
-        <div><span class="hud-label">Combo</span><strong id="gCombo">0</strong><span id="gMult" class="mult">×1</span></div>
-        <div><span class="hud-label">Justesse</span><strong id="gAcc">–</strong></div>
+      <div class="arena">
+        <canvas id="stage" class="stage" ${prefs.crowd ? '' : 'hidden'}></canvas>
+        <canvas id="highway" class="highway"></canvas>
+        <div class="hud">
+          <div><span class="hud-label">Score</span><strong id="gScore">0</strong></div>
+          <div><span class="hud-label">Combo</span><strong id="gCombo">0</strong><span id="gMult" class="mult">×1</span></div>
+          <div><span class="hud-label">Justesse</span><strong id="gAcc">–</strong></div>
+        </div>
+        <div class="hype-meter" title="Ferveur du public"><span id="gHype"></span></div>
+        <div id="gWaitMsg" class="g-wait" hidden></div>
+        <div id="countdown" class="countdown" hidden></div>
       </div>
-      <canvas id="highway" class="highway"></canvas>
-      <div id="countdown" class="countdown" hidden></div>
       <div class="game-actions">
         <button id="gStart" class="primary big">▶ Jouer</button>
         <button id="gStop" hidden>■ Arrêter</button>
+        <button id="gWait" aria-pressed="${prefs.gameWait}" title="La musique s'arrête à chaque note et repart dès que tu la joues juste">⏸ La musique m’attend</button>
+        <button id="gCrowd" aria-pressed="${prefs.crowd}" title="Public : acclamations et scène qui s'allument quand tu joues juste">👏 Public</button>
         <button id="gGuide" aria-pressed="${prefs.guide}" title="Joue la mélodie pendant que tu joues. Coupe-le avec des haut-parleurs : le micro l'entendrait.">🎵 Guide audio</button>
         <div class="mic-meter" title="Niveau du micro"><span class="lvl" id="gLvl"></span></div>
         <span id="gHeard" class="heard muted">—</span>
@@ -1154,6 +1162,50 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   let gameRunning = false;
   let lastTick = 0;
   let ticksPerMs = 1.6;
+  // Ambiance : ferveur du public, son de foule, scène ; « la musique m'attend ».
+  const hype = new Hype();
+  const crowd = new CrowdSound();
+  crowd.enabled = prefs.crowd;
+  if (new URLSearchParams(location.search).has('debug')) (window as unknown as { __hype: unknown }).__hype = hype;
+  let stage: Stage | null = null;
+  let ambTimer = 0;
+  let ambLast = 0;
+  let waiting: GameNote | null = null;
+  const setWaitMsg = (txt: string) => {
+    const el = $('gWaitMsg');
+    el.hidden = !txt;
+    el.textContent = txt;
+  };
+  function ambience() {
+    const now = performance.now();
+    hype.tick((now - ambLast) / 1000);
+    ambLast = now;
+    crowd.set(hype.value);
+    if (stage) {
+      stage.level = prefs.crowd ? hype.value : 0;
+      if (highway instanceof Highway) stage.roadWidth = highway.roadFraction;
+      else stage.roadWidth = 0.35;
+    }
+    $('gHype').style.width = `${Math.round(hype.value * 100)}%`;
+    // La musique attend la bonne note : pause juste après le moment prévu, reprise dès qu'elle est jouée.
+    if (!gameRunning || !judge || !highway) return;
+    if (waiting) {
+      if (waiting.judged) {
+        waiting = null;
+        setWaitMsg('');
+        api.play();
+      }
+      return;
+    }
+    if (!prefs.gameWait || api.playerState !== 1) return;
+    const n = judge.notes.find((x) => !x.judged);
+    if (n && highway.tick >= n.tick + (prefs.latencyMs + 70) * ticksPerMs) {
+      waiting = n;
+      api.pause();
+      syncInstru(lastTick, false);
+      setWaitMsg(`⏸ Joue ${n.name ?? n.label}${inst.kind === 'strings' ? ` (${inst.id === 'violin' ? 'doigt' : 'case'} ${n.label})` : ''}`);
+    }
+  }
 
   function buildGameNotes(): GameNote[] {
     const notes: GameNote[] = [];
@@ -1200,6 +1252,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
 
   function setupGame() {
     highway?.destroy();
+    if (!stage) stage = new Stage($<HTMLCanvasElement>('stage'));
     const notes = buildGameNotes();
     if (inst.kind === 'voice') {
       // Voix : piste de chant (barres à tenir + paroles), marge de timing avant / après chaque note.
@@ -1261,6 +1314,10 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     }
     if (!judge || !highway) setupGame();
     if (!judge?.notes.length) return;
+    crowd.start();
+    hype.reset();
+    waiting = null;
+    setWaitMsg('');
     judge.reset();
     gameKeeper = new ScoreKeeper(judge.notes.length);
     noteLog = [];
@@ -1284,6 +1341,8 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
               },
         );
         gameKeeper.register(ev.judgment);
+        hype.hit(ev.judgment);
+        if (hype.combo > 0 && hype.combo % 10 === 0 && hype.value > 0.45) crowd.cheer(Math.min(1.2, hype.value + 0.2));
         highway.feedback(ev.note, ev.judgment);
         flash(ev.judgment, ev.note.name);
         if (gameKeeper.combo > 0 && gameKeeper.combo % 10 === 0) pulse($('gMult'));
@@ -1303,12 +1362,19 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     api.metronomeVolume = prefs.guide || (prefs.backing && backingTracks().length) ? 0 : 0.8;
     await countdown();
     gameRunning = true;
+    root.classList.add('playing');
+    clearInterval(ambTimer);
+    ambLast = performance.now();
+    ambTimer = window.setInterval(ambience, 40);
     api.play();
   }
 
   function stopGame(withResults: boolean) {
     if (!gameRunning) return;
     gameRunning = false;
+    root.classList.remove('playing');
+    waiting = null;
+    setWaitMsg('');
     api.stop();
     api.metronomeVolume = 0;
     const track = api.score?.tracks[Number(trackSel.value) || 0];
@@ -1323,6 +1389,11 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     if (withResults && judge && highway) {
       for (const ev of judge.update(null, lastTick + 1e9, ticksPerMs)) gameKeeper.register(ev.judgment);
       updateGameHud();
+      // Fin de morceau : ovation si c'était juste, la salle se vide sinon.
+      if (gameKeeper.accuracy >= 0.7) {
+        hype.value = Math.max(hype.value, gameKeeper.accuracy);
+        crowd.cheer(1.4);
+      }
       if (nextRound('game', gameKeeper)) {
         setupGame();
         setTimeout(() => startGame(), 1200);
@@ -1339,6 +1410,23 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   $('gStop').addEventListener('click', () => {
     stopGame(false);
     setupGame();
+  });
+  toggle('gWait', (on) => {
+    prefs.gameWait = on;
+    savePrefs();
+    if (!on && waiting) {
+      waiting = null;
+      setWaitMsg('');
+      if (gameRunning) api.play();
+    }
+  });
+  toggle('gCrowd', (on) => {
+    prefs.crowd = on;
+    savePrefs();
+    crowd.enabled = on;
+    if (on && gameRunning) crowd.start();
+    if (!on) crowd.stop();
+    $('stage').hidden = !on;
   });
   toggle('gGuide', (on) => {
     prefs.guide = on;
@@ -1687,6 +1775,9 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     gameRunning = false;
     stopMic();
     highway?.destroy();
+    clearInterval(ambTimer);
+    crowd.destroy();
+    stage?.destroy();
     v.destroy();
     setPracticeActive(false);
     document.removeEventListener('keydown', keyHandler);

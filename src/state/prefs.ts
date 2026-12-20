@@ -15,6 +15,10 @@ export interface Prefs {
   showNeck: boolean;
   /** Mode jeu : la mélodie est jouée pendant qu'on joue (à couper avec des haut-parleurs). */
   guide: boolean;
+  /** Jeu : la musique s'arrête et attend la bonne note. */
+  gameWait: boolean;
+  /** Jeu : public (acclamations, applaudissements) et scène animée. */
+  crowd: boolean;
   /** Armure à la clé : sinon les ♯ / ♭ sont écrits devant chaque note. */
   keySignatures: boolean;
   /** Zoom de la partition. */
@@ -61,6 +65,8 @@ const DEFAULTS: Prefs = {
   bpmBySong: {},
   showNeck: true,
   guide: true,
+  gameWait: false,
+  crowd: true,
   keySignatures: false,
   zoom: 1.1,
   repeat: 1,
