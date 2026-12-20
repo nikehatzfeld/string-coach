@@ -42,3 +42,13 @@ npm run vault -- remove <id>
 ```
 
 Le mot de passe est demandé au clavier. Committe ensuite le dossier `public/vault/`.
+
+## Morceaux transcrits (pack + instrus)
+
+Un pack (`*.pack.json`, format `string-coach-pack`) et ses instrus mp3 peuvent aussi aller dans le coffre :
+
+```bash
+npm run vault -- add mon-pack.pack.json *.instru.mp3
+```
+
+Au déverrouillage (onglet « Mes morceaux » ou « Fichiers & coffre »), les morceaux du pack sont ajoutés à « Mes morceaux » avec leur instru, sur l'appareil. Un morceau que tu as supprimé n'est pas remis.
