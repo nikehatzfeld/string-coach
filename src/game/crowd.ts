@@ -13,14 +13,14 @@ export class Hype {
   /** Secondes depuis la dernière note jouée juste. */
   private idle = 0;
   /** Nombre de notes très justes d'affilée pour lancer les feux d'artifice. */
-  static readonly FIRE_STREAK = 16;
+  static readonly FIRE_STREAK = 12;
 
   /** @param cents écart de justesse de la note validée (si connu). */
   hit(j: Judgment, cents?: number | null): void {
     if (j === 'miss') {
       this.streak = 0;
       this.fine = 0;
-      this.value = Math.max(0, this.value - 0.14);
+      this.value = Math.max(0, this.value - 0.05);
       return;
     }
     this.idle = 0;
@@ -29,7 +29,7 @@ export class Hype {
     if (j === 'perfect' && tight) this.fine++;
     else this.fine = Math.floor(this.fine / 2);
     // Plus c'est juste, plus la salle s'enflamme ; les premières notes la réveillent, une longue série la fait exploser.
-    const gain = j === 'perfect' ? (tight ? 0.075 : 0.055) : 0.035;
+    const gain = j === 'perfect' ? (tight ? 0.11 : 0.09) : 0.07;
     this.value = Math.min(1, this.value + gain * (1 + Math.min(1, this.streak / 20)));
   }
 
@@ -37,17 +37,17 @@ export class Hype {
   wrong(): void {
     this.fine = 0;
     this.streak = Math.floor(this.streak / 2);
-    this.value = Math.max(0, this.value - 0.06);
+    this.value = Math.max(0, this.value - 0.025);
   }
 
   /** Retombée naturelle : plus la série est longue, plus la ferveur tient ; si on s'arrête, elle retombe. */
   tick(dtSec: number): void {
     this.idle += dtSec;
     const hold = Math.min(0.85, this.streak / 35);
-    let drop = 0.035 * (1 - hold);
-    // Arrêt de plus de 3 s : la jauge redescend franchement, la série s'éteint au bout de 8 s.
-    if (this.idle > 3) drop += 0.06;
-    if (this.idle > 8) {
+    let drop = 0.008 * (1 - hold);
+    // Arrêt de plus de 6 s : la jauge redescend doucement, la série s'éteint au bout de 15 s.
+    if (this.idle > 6) drop += 0.015;
+    if (this.idle > 15) {
       this.streak = 0;
       this.fine = 0;
     }
@@ -56,7 +56,7 @@ export class Hype {
 
   /** Feux d'artifice : salle en feu et longue série très juste. */
   get fireworks(): boolean {
-    return this.value > 0.8 && this.fine >= Hype.FIRE_STREAK;
+    return this.value > 0.75 && this.fine >= Hype.FIRE_STREAK;
   }
 
   get combo(): number {
@@ -284,7 +284,7 @@ export class Stage {
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     // Transition douce vers la ferveur cible : ça monte vite, ça s'éteint tout doucement.
-    this.shown += (this.level - this.shown) * Math.min(1, dt * (this.level > this.shown ? 1.5 : 0.35));
+    this.shown += (this.level - this.shown) * Math.min(1, dt * (this.level > this.shown ? 1.5 : 0.15));
     const L = this.shown;
     const t = now / 1000;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
