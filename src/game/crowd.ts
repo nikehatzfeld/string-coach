@@ -8,23 +8,55 @@ import type { Judgment } from './scoring';
 export class Hype {
   value = 0;
   private streak = 0;
+  /** Série de notes très justes (« Parfait » et à ±12 cents) : au bout d'un moment, feux d'artifice. */
+  private fine = 0;
+  /** Secondes depuis la dernière note jouée juste. */
+  private idle = 0;
+  /** Nombre de notes très justes d'affilée pour lancer les feux d'artifice. */
+  static readonly FIRE_STREAK = 16;
 
-  hit(j: Judgment): void {
+  /** @param cents écart de justesse de la note validée (si connu). */
+  hit(j: Judgment, cents?: number | null): void {
     if (j === 'miss') {
       this.streak = 0;
+      this.fine = 0;
       this.value = Math.max(0, this.value - 0.14);
       return;
     }
+    this.idle = 0;
     this.streak++;
-    const gain = j === 'perfect' ? 0.075 : 0.045;
-    // Les premières notes réveillent la salle, une longue série la fait exploser.
+    const tight = cents === undefined || cents === null || Math.abs(cents) <= 12;
+    if (j === 'perfect' && tight) this.fine++;
+    else this.fine = Math.floor(this.fine / 2);
+    // Plus c'est juste, plus la salle s'enflamme ; les premières notes la réveillent, une longue série la fait exploser.
+    const gain = j === 'perfect' ? (tight ? 0.075 : 0.055) : 0.035;
     this.value = Math.min(1, this.value + gain * (1 + Math.min(1, this.streak / 20)));
   }
 
-  /** Retombée naturelle : plus la série est longue, plus la ferveur tient. */
+  /** Fausse note (hauteur tenue mais pas la bonne) : la salle se refroidit un peu. */
+  wrong(): void {
+    this.fine = 0;
+    this.streak = Math.floor(this.streak / 2);
+    this.value = Math.max(0, this.value - 0.06);
+  }
+
+  /** Retombée naturelle : plus la série est longue, plus la ferveur tient ; si on s'arrête, elle retombe. */
   tick(dtSec: number): void {
+    this.idle += dtSec;
     const hold = Math.min(0.85, this.streak / 35);
-    this.value = Math.max(0, this.value - 0.035 * (1 - hold) * dtSec);
+    let drop = 0.035 * (1 - hold);
+    // Arrêt de plus de 3 s : la jauge redescend franchement, la série s'éteint au bout de 8 s.
+    if (this.idle > 3) drop += 0.06;
+    if (this.idle > 8) {
+      this.streak = 0;
+      this.fine = 0;
+    }
+    this.value = Math.max(0, this.value - drop * dtSec);
+  }
+
+  /** Feux d'artifice : salle en feu et longue série très juste. */
+  get fireworks(): boolean {
+    return this.value > 0.8 && this.fine >= Hype.FIRE_STREAK;
   }
 
   get combo(): number {
@@ -34,6 +66,8 @@ export class Hype {
   reset(): void {
     this.value = 0;
     this.streak = 0;
+    this.fine = 0;
+    this.idle = 0;
   }
 }
 
@@ -207,6 +241,10 @@ export class Stage {
   level = 0;
   /** Largeur de la piste au bas de l'écran, pour placer le public de part et d'autre. */
   roadWidth = 0.5;
+  /** Feux d'artifice en cours (lancés tant que c'est vrai, les étincelles finissent de retomber ensuite). */
+  fireworks = false;
+  private sparks: Spark[] = [];
+  private nextBurst = 0;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.g = canvas.getContext('2d')!;
@@ -245,8 +283,8 @@ export class Stage {
     const now = performance.now();
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
-    // Transition douce vers la ferveur cible.
-    this.shown += (this.level - this.shown) * Math.min(1, dt * 1.5);
+    // Transition douce vers la ferveur cible : ça monte vite, ça s'éteint tout doucement.
+    this.shown += (this.level - this.shown) * Math.min(1, dt * (this.level > this.shown ? 1.5 : 0.35));
     const L = this.shown;
     const t = now / 1000;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -325,6 +363,7 @@ export class Stage {
         }
       }
       // Lumières de téléphones quand la salle est en feu.
+      // (feux d'artifice dessinés après le public)
       if (L > 0.75 && f.phase > 3.5) {
         const blink = 0.5 + 0.5 * Math.sin(t * 2 + f.phase * 3);
         g.fillStyle = `rgba(255,240,200,${(L - 0.75) * 4 * blink * vis})`;
@@ -333,5 +372,57 @@ export class Stage {
         g.fill();
       }
     }
+    this.drawFireworks(now, dt, w, h);
+  }
+
+  private drawFireworks(now: number, dt: number, w: number, h: number): void {
+    const g = this.g;
+    if (this.fireworks && now > this.nextBurst) {
+      this.nextBurst = now + 450 + Math.random() * 650;
+      const cx = w * (0.12 + Math.random() * 0.76);
+      const cy = h * (0.12 + Math.random() * 0.3);
+      const hue = Math.floor(Math.random() * 360);
+      const n = 80;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + Math.random() * 0.2;
+        const v = (0.45 + Math.random() * 0.55) * Math.min(w, h) * 0.42;
+        this.sparks.push({ x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, hue: hue + Math.random() * 30 });
+      }
+    }
+    if (!this.sparks.length) return;
+    g.globalCompositeOperation = 'lighter';
+    for (const p of this.sparks) {
+      p.vy += 120 * dt;
+      p.vx *= 1 - 1.4 * dt;
+      p.vy *= 1 - 1.4 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt * 0.75;
+      if (p.life <= 0) continue;
+      // Traînée lumineuse + cœur blanc.
+      g.strokeStyle = `hsla(${p.hue},95%,62%,${p.life})`;
+      g.lineWidth = 1.5 + p.life * 2.5;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(p.x, p.y);
+      g.lineTo(p.x - p.vx * 0.06, p.y - p.vy * 0.06);
+      g.stroke();
+      g.fillStyle = `hsla(${p.hue},100%,90%,${p.life})`;
+      g.beginPath();
+      g.arc(p.x, p.y, 1.5 + p.life * 2.5, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.globalCompositeOperation = 'source-over';
+    this.sparks = this.sparks.filter((p) => p.life > 0);
   }
 }
+
+interface Spark {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  hue: number;
+}
+

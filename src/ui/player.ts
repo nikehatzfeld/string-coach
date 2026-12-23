@@ -1237,7 +1237,14 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   /** Dernière note validée (pour exiger de rejouer la corde si la suivante est la même). */
   let waitLastMidi: number | null = null;
   /** Justesse exigée en note par note (cents, n'importe quelle octave : le micro confond souvent les octaves). */
-  const waitTolerance = () => Math.max(35, prefs.tolerance);
+  const waitTolerance = () => Math.max(25, prefs.tolerance - 10);
+  let waitCents = 0;
+  /** Fausse note tenue : images d'affilée, hauteur déjà comptée (une seule pénalité par note tenue). */
+  let wrongFrames = 0;
+  let wrongLock: number | null = null;
+  /** Dernière note validée (son qui résonne encore : pas une fausse note). */
+  let lastOkMidi: number | null = null;
+  let fireOn = false;
   // Guitare : je joue les notes, les accords, ou à deux.
   const gamePart = (): 'notes' | 'chords' | 'duo' => (gChords ? prefs.gamePart : 'notes');
   let chordJudge: ChordJudge | null = null;
@@ -1321,6 +1328,28 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       return false;
     }
   }
+  /** Fausse note tenue (ni la note attendue, ni celle qui résonne encore) : la jauge baisse, une fois par note. */
+  function detectWrong(heard: number | null, judged: boolean) {
+    if (heard === null || judged || !judge || !highway) {
+      wrongFrames = 0;
+      if (heard === null) wrongLock = null;
+      return;
+    }
+    const near = (m: number | null | undefined) => m !== null && m !== undefined && Math.abs(centsToNearestOctave((heard - m) * 100)) <= 60;
+    const eff = highway.tick - prefs.latencyMs * ticksPerMs;
+    const win = 350 * ticksPerMs;
+    const expected = waiting && waitNote ? [waitNote] : judge.notes.filter((x) => !x.judged && Math.abs(x.tick - eff) <= win);
+    if (!expected.length || expected.some((x) => near(x.midi)) || near(lastOkMidi) || (wrongLock !== null && Math.round(heard) === wrongLock)) {
+      wrongFrames = 0;
+      return;
+    }
+    if (++wrongFrames >= 8) {
+      wrongFrames = 0;
+      wrongLock = Math.round(heard);
+      hype.wrong();
+      updateGameHud();
+    }
+  }
   const setWaitMsg = (txt: string) => {
     const el = $('gWaitMsg');
     el.hidden = !txt;
@@ -1344,6 +1373,11 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     crowd.set(hype.value);
     if (stage) {
       stage.level = prefs.crowd ? hype.value : 0;
+      // Très juste longtemps : feux d'artifice (et la foule exulte au démarrage).
+      const fire = prefs.crowd && hype.fireworks;
+      if (fire && !fireOn) crowd.cheer(1.4);
+      fireOn = fire;
+      stage.fireworks = fire;
       if (highway instanceof Highway) stage.roadWidth = highway.roadFraction;
       else stage.roadWidth = 0.35;
     }
@@ -1387,14 +1421,17 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       waitAttack = n.midi !== waitLastMidi;
       waitRmsMin = Infinity;
       pause(() => {
-        // Note par note : la corde doit être rejouée (attaque) et la note tenue juste 3 images d'affilée.
-        if (!n.judged && waitAttack && waitFrames >= 3) {
+        // Note par note : la corde doit être rejouée (attaque) et la note tenue juste 4 images d'affilée.
+        if (!n.judged && waitAttack && waitFrames >= 4) {
           waitLastMidi = n.midi;
-          n.judged = 'good';
-          gameKeeper.register('good');
-          hype.hit('good');
-          highway!.feedback(n, 'good');
-          flash('good', n.name);
+          lastOkMidi = n.midi;
+          const cents = waitCents / waitFrames;
+          const j: Judgment = Math.abs(cents) <= 15 ? 'perfect' : 'good';
+          n.judged = j;
+          gameKeeper.register(j);
+          hype.hit(j, cents);
+          highway!.feedback(n, j);
+          flash(j, n.name);
           updateGameHud();
         }
         return !!n.judged;
@@ -1465,7 +1502,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       updateGameHud();
       return;
     }
-    judge = new GameJudge(notes, { latencyMs: prefs.latencyMs, toleranceCents: Math.max(40, prefs.tolerance + 5) });
+    judge = new GameJudge(notes, { latencyMs: prefs.latencyMs, toleranceCents: Math.max(30, prefs.tolerance - 5) });
     const lanes = inst.kind === 'strings' ? [...inst.stringNamesFr].reverse() : ['Do', 'Ré', 'Mi', 'Fa', 'Sol', 'La', 'Si'];
     highway = new Highway($<HTMLCanvasElement>('highway'), notes, lanes);
     highway.sync(notes[0] ? notes[0].tick - 960 * 2 : 0, ticksPerMs, false);
@@ -1522,6 +1559,9 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     if (!judge) return;
     crowd.start();
     hype.reset();
+    lastOkMidi = null;
+    wrongFrames = 0;
+    wrongLock = null;
     waiting = null;
     waitNote = null;
     if (highway) highway.clearHold();
@@ -1541,12 +1581,18 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
         const rms = r.rms ?? 0;
         waitRmsMin = Math.min(waitRmsMin, rms);
         if (rms > Math.max(0.008, waitRmsMin * 1.8)) waitAttack = true;
-        const ok = heard !== null && Math.abs(centsToNearestOctave((heard - waitNote.midi) * 100)) <= waitTolerance();
-        waitFrames = ok && waitAttack ? waitFrames + 1 : 0;
+        const c = heard !== null ? centsToNearestOctave((heard - waitNote.midi) * 100) : 999;
+        const ok = Math.abs(c) <= waitTolerance() && waitAttack;
+        waitFrames = ok ? waitFrames + 1 : 0;
+        waitCents = ok ? waitCents + c : 0;
       }
       if (highway instanceof SingLane) highway.heard = heard;
-      for (const ev of judge.update(heard, highway.tick, highway.speed, r.rms)) {
+      // Pendant l'attente (note par note), c'est la validation stricte ci-dessus qui juge la note.
+      const evs = judge.update(waiting ? null : heard, highway.tick, highway.speed, r.rms);
+      detectWrong(heard, evs.length > 0);
+      for (const ev of evs) {
         const lane = ev.note.lane;
+        if (ev.judgment !== 'miss') lastOkMidi = ev.note.midi;
         noteLog.push(
           ev.judgment === 'miss'
             ? { midi: ev.note.midi, cents: null, miss: true, bar: ev.note.bar }
@@ -1559,7 +1605,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
               },
         );
         gameKeeper.register(ev.judgment);
-        hype.hit(ev.judgment);
+        hype.hit(ev.judgment, ev.cents);
         if (hype.combo > 0 && hype.combo % 10 === 0 && hype.value > 0.45) crowd.cheer(Math.min(1.2, hype.value + 0.2));
         highway.feedback(ev.note, ev.judgment, ev.deltaMs);
         flash(ev.judgment, ev.note.name);
