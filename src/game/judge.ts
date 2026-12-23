@@ -22,6 +22,8 @@ export interface JudgeEvent {
   judgment: Judgment;
   /** Écart en ms (négatif = en avance). */
   deltaMs: number;
+  /** Écart de justesse moyen sur les images validées (cents, octave ignorée). */
+  cents?: number;
 }
 
 export interface JudgeOptions {
@@ -32,15 +34,18 @@ export interface JudgeOptions {
   latencyMs: number;
   /** Nombre d'images consécutives sur la bonne note pour valider. */
   stableFrames: number;
+  /** « Parfait » : à l'heure ET juste à ± ce nombre de cents. */
+  perfectCents: number;
 }
 
 export const DEFAULT_JUDGE: JudgeOptions = {
-  perfectMs: 60,
-  earlyMs: 140,
-  lateMs: 200,
-  toleranceCents: 40,
+  perfectMs: 50,
+  earlyMs: 120,
+  lateMs: 170,
+  toleranceCents: 35,
   latencyMs: 80,
   stableFrames: 3,
+  perfectCents: 15,
 };
 
 /**
@@ -50,7 +55,7 @@ export const DEFAULT_JUDGE: JudgeOptions = {
 export class GameJudge {
   readonly opts: JudgeOptions;
   private next = 0;
-  private candidate: { note: GameNote; frames: number; firstTick: number } | null = null;
+  private candidate: { note: GameNote; frames: number; firstTick: number; cents: number } | null = null;
   private lastHitMidi: number | null = null;
   private needRelease = false;
   private releasePeak = 0;
@@ -122,14 +127,16 @@ export class GameJudge {
       this.candidate = null;
       return events;
     }
-    if (!this.candidate || this.candidate.note !== match) this.candidate = { note: match, frames: 0, firstTick: eff };
+    if (!this.candidate || this.candidate.note !== match) this.candidate = { note: match, frames: 0, firstTick: eff, cents: 0 };
     this.candidate.frames++;
+    this.candidate.cents += centsToNearestOctave((heardMidi - match.midi) * 100);
     if (this.candidate.frames < o.stableFrames) return events;
 
     const deltaMs = (this.candidate.firstTick - match.tick) / ticksPerMs;
-    const judgment: Judgment = Math.abs(deltaMs) <= o.perfectMs ? 'perfect' : 'good';
+    const cents = this.candidate.cents / this.candidate.frames;
+    const judgment: Judgment = Math.abs(deltaMs) <= o.perfectMs && Math.abs(cents) <= o.perfectCents ? 'perfect' : 'good';
     match.judged = judgment;
-    events.push({ note: match, judgment, deltaMs });
+    events.push({ note: match, judgment, deltaMs, cents });
     this.lastHitMidi = match.midi;
     this.needRelease = true;
     this.releasePeak = 0;
