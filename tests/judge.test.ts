@@ -55,4 +55,20 @@ describe('arbitre du mode jeu', () => {
     const ev = [720, 736, 752].flatMap((ms) => late.update(69, at(ms), TPM)); // 220 ms en retard
     expect(ev.map((e) => e.judgment)).toEqual(['miss']);
   });
+
+  it('attaque exigée : un son qui traîne ou une autre octave lointaine ne valide rien', () => {
+    // Son continu au même niveau (fond musical, note qui résonne) : pas d'attaque, pas de validation.
+    const j = new GameJudge(notes(), { latencyMs: 0 });
+    const flat = [400, 450, 500, 516, 532, 548].flatMap((ms) => j.update(69, at(ms), TPM, 0.05));
+    expect(flat).toEqual([]);
+    // Coup de médiator juste avant la note : validé.
+    const k = new GameJudge(notes(), { latencyMs: 0 });
+    k.update(null, at(450), TPM, 0.005);
+    const hit = [490, 506, 522].flatMap((ms) => k.update(69, at(ms), TPM, 0.08));
+    expect(hit.map((e) => e.judgment)).toEqual(['perfect']);
+    // Deux octaves trop bas : refusé.
+    const l = new GameJudge(notes(), { latencyMs: 0 });
+    l.update(null, at(450), TPM, 0.005);
+    expect([490, 506, 522].flatMap((ms) => l.update(45, at(ms), TPM, 0.08))).toEqual([]);
+  });
 });

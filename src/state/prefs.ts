@@ -55,6 +55,18 @@ export interface Prefs {
   violinVersion: 'auto' | 'orig' | 'pos1' | 'pos3';
   /** La de référence en Hz (440 standard ; calibrable sur l'accordage de l'instrument). */
   a4: number;
+  /** Écoute : musique originale seule, notes seules, ou les deux. */
+  listenMix: 'instru' | 'notes' | 'both';
+  /** Jeu : fenêtre de timing (ms de retard acceptées ; l'avance et le « parfait » en découlent). */
+  timingMs: number;
+  /** Jeu : exigence du public (jauge de popularité). */
+  crowdLevel: 'facile' | 'normal' | 'expert';
+  /** Jeu : niveau micro minimal pour compter une note (0 = tout, 1 = seulement fort). */
+  micGate: number;
+  /** Jeu : volume de la musique (plus bas = le micro l'entend moins). */
+  gameMusicVol: number;
+  /** Migrations des réglages déjà enregistrés. */
+  prefsRev: number;
 }
 
 const KEY = 'string-coach:prefs';
@@ -66,7 +78,7 @@ const DEFAULTS: Prefs = {
   speed: 1,
   bpmBySong: {},
   showNeck: true,
-  guide: true,
+  guide: false,
   gameWait: false,
   gamePart: 'notes',
   crowd: true,
@@ -87,6 +99,12 @@ const DEFAULTS: Prefs = {
   rapVoice: '',
   soundfont: 'musescore',
   violinVersion: 'auto',
+  listenMix: 'instru',
+  timingMs: 170,
+  crowdLevel: 'normal',
+  micGate: 0.3,
+  gameMusicVol: 0.7,
+  prefsRev: 1,
 };
 
 function load(): Prefs {
@@ -94,6 +112,11 @@ function load(): Prefs {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}');
     // Micro « communications » de Windows : il déclenche l'atténuation des autres sons ; on revient au micro par défaut.
     if (saved.micId === 'communications') saved.micId = '';
+    // Rév. 1 : le guide audio (mélodie jouée pendant le jeu) passe à « coupé » : le micro l'entendait et validait des notes.
+    if (!saved.prefsRev) {
+      saved.guide = false;
+      saved.prefsRev = 1;
+    }
     return { ...DEFAULTS, ...saved, views: { ...DEFAULTS.views, ...(saved.views ?? {}) } };
   } catch {
     return { ...DEFAULTS };
