@@ -33,7 +33,9 @@ for s in cfg['songs']:
         sh('rubberband', '-3', '-q', '-T', str(target / bpm), '-p', str(p), f'{out}/{d}_inst.wav', f'{out}/{d}_rb.wav')
         sh('ffmpeg', '-nostdin', '-loglevel', 'error', '-y', '-i', f'{out}/{d}_rb.wav', '-codec:a', 'libmp3lame', '-b:a', '160k', mp3)
         for f in (f'{out}/{d}_inst.wav', f'{out}/{d}_rb.wav'): os.remove(f)
-    o = dict(base.get(title) or s['meta'])          # nouveau morceau : « meta » donne id, composer, style…
+    src = base.get(s.get('base_title', title))      # base_title : variante d'un morceau existant (mêmes paroles)
+    o = dict(src or s['meta'])                      # nouveau morceau : « meta » donne id, composer, style…
+    if src and s.get('meta'): o.update(s['meta'])
     f = tmap(d)
     # Paroles : t = secondes depuis le début de la partition (temps audio - offset), dans l'appli comme dans le pack.
     # Ancienne copie : temps partition -> temps audio d'origine (+ ancien offset) -> recalé (map) -> instru finale (× k) -> - nouvel offset.
@@ -49,7 +51,7 @@ for s in cfg['songs']:
               'timeSignature': o.get('timeSignature', [4, 4]), 'audio': {'id': audio_id, 'offset': round(s['offset'] * k, 4)},
               'instruments': s.get('instruments', ['guitar']), 'packRev': REV, 'level': s.get('level', 2),
               'voiceSegments': [[conv(a), conv(b)] for a, b in vs]})
-    for kk in ('flow', 'style', 'composer'):
+    for kk in ('flow', 'style', 'composer', 'string'):   # string : tout sur une corde (1 = la plus aiguë)
         if kk in s: o[kk] = s[kk]
     if tl: o['timedLyrics'] = tl
     else: o.pop('timedLyrics', None)
@@ -58,6 +60,7 @@ for s in cfg['songs']:
 
 for l in cfg.get('loops', []):   # boucles d'apprentissage : un extrait, sans instru, tempo réduit
     o = dict(base.get(l['title']) or l['meta'])
+    if 'string' in l: o['string'] = l['string']
     for kk in ('savedAt', 'audio', 'voiceSegments', 'timedLyrics'): o.pop(kk, None)
     bars = json.load(open(P(l['from'])))['notation'].split(' | ')
     a, b = l['bars']; loop = bars[a:b] * l.get('repeat', 2)

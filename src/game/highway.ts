@@ -34,6 +34,20 @@ export class Highway {
   roadFraction = 0.5;
   /** Note par note : pendant l'attente, la piste reste sur ce tick (la note attendue posée sur la ligne, sans la dépasser). */
   hold: number | null = null;
+  private floor: number | null = null;
+  /** Note par note : tick de la prochaine note à jouer (la piste s'y arrête). */
+  ceiling: number | null = null;
+  /** Fin de l'attente : la piste repart de la note posée sur la ligne. */
+  release(): void {
+    if (this.hold !== null) this.floor = this.hold;
+    this.hold = null;
+  }
+  /** Arrêt / relance : oublie l'attente. */
+  clearHold(): void {
+    this.hold = null;
+    this.floor = null;
+    this.ceiling = null;
+  }
   /** Distance de la ligne de frappe au bas de la piste (px CSS) : ~1 cm de plus qu'avant pour voir la note arriver. */
   static readonly HIT_MARGIN = 102;
 
@@ -59,8 +73,16 @@ export class Highway {
   }
 
   get tick(): number {
-    const t = this.playing ? this.anchorTick + (performance.now() - this.anchorTime) * this.ticksPerMs : this.anchorTick;
-    return this.hold !== null ? this.hold : t;
+    let t = this.playing ? this.anchorTick + (performance.now() - this.anchorTime) * this.ticksPerMs : this.anchorTick;
+    if (this.hold !== null) return this.hold;
+    // Note par note : la piste ne dépasse jamais la prochaine note à jouer (aucun recul ensuite).
+    if (this.ceiling !== null) t = Math.min(t, this.ceiling);
+    // Reprise : la piste reste sur la note jouée jusqu'à ce que la musique la rattrape (pas de retour en arrière).
+    if (this.floor !== null) {
+      if (t < this.floor) return this.floor;
+      this.floor = null;
+    }
+    return t;
   }
 
   get speed(): number {
