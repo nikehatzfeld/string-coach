@@ -1230,8 +1230,13 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   let waiting: (() => boolean) | null = null;
   let waitSince = 0;
   let waitSkip: (() => void) | null = null;
-  /** Dernière hauteur entendue pendant le jeu (MIDI flottant). */
-  let lastGameHeard: number | null = null;
+  /** Note par note : note attendue, images justes d'affilée, attaque vue depuis la pause (corde rejouée), niveau plancher. */
+  let waitNote: GameNote | null = null;
+  let waitFrames = 0;
+  let waitAttack = false;
+  let waitRmsMin = Infinity;
+  /** Justesse exigée en note par note (cents, n'importe quelle octave : le micro confond souvent les octaves). */
+  const waitTolerance = () => Math.max(35, prefs.tolerance);
   // Guitare : je joue les notes, les accords, ou à deux.
   const gamePart = (): 'notes' | 'chords' | 'duo' => (gChords ? prefs.gamePart : 'notes');
   let chordJudge: ChordJudge | null = null;
@@ -1341,6 +1346,8 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
         if (timeout) waitSkip?.();
         waiting = null;
         waitSkip = null;
+        waitNote = null;
+        highway.hold = null;
         setWaitMsg('');
         api.play();
       }
@@ -1361,10 +1368,16 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       return;
     }
     const n = judge.notes.find((x) => !x.judged);
-    if (n && highway.tick >= n.tick + (prefs.latencyMs + 20) * ticksPerMs)
+    // La musique s'arrête juste avant la ligne : la note attendue reste posée dessus, sans la dépasser.
+    if (n && highway.tick >= n.tick - 60 * ticksPerMs) {
+      highway.hold = n.tick;
+      waitNote = n;
+      waitFrames = 0;
+      waitAttack = false;
+      waitRmsMin = Infinity;
       pause(() => {
-        // Note par note : une seule image à peu près juste (± 1 demi-ton, n'importe quelle octave) suffit.
-        if (!n.judged && lastGameHeard !== null && Math.abs(centsToNearestOctave((lastGameHeard - n.midi) * 100)) <= 100) {
+        // Note par note : la corde doit être rejouée (attaque) et la note tenue juste 3 images d'affilée.
+        if (!n.judged && waitAttack && waitFrames >= 3) {
           n.judged = 'good';
           gameKeeper.register('good');
           hype.hit('good');
@@ -1379,6 +1392,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
         highway!.feedback(n, 'miss');
         updateGameHud();
       });
+    }
   }
 
   function buildGameNotes(): GameNote[] {
@@ -1439,7 +1453,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       updateGameHud();
       return;
     }
-    judge = new GameJudge(notes, { latencyMs: prefs.latencyMs, toleranceCents: Math.max(60, prefs.tolerance + 25), lateMs: 320, earlyMs: 200 });
+    judge = new GameJudge(notes, { latencyMs: prefs.latencyMs, toleranceCents: Math.max(40, prefs.tolerance + 5) });
     const lanes = inst.kind === 'strings' ? [...inst.stringNamesFr].reverse() : ['Do', 'Ré', 'Mi', 'Fa', 'Sol', 'La', 'Si'];
     highway = new Highway($<HTMLCanvasElement>('highway'), notes, lanes);
     highway.sync(notes[0] ? notes[0].tick - 960 * 2 : 0, ticksPerMs, false);
@@ -1497,6 +1511,8 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     crowd.start();
     hype.reset();
     waiting = null;
+    waitNote = null;
+    if (highway) highway.hold = null;
     setWaitMsg('');
     judge.reset();
     chordJudge?.reset();
@@ -1508,7 +1524,13 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     const ok = part === 'chords' || (await startMic((r) => {
       if (!gameRunning || !judge || !highway) return;
       const heard = r.freq ? freqToMidiFloat(r.freq, prefs.a4) : null;
-      lastGameHeard = heard;
+      if (waitNote && waiting) {
+        const rms = r.rms ?? 0;
+        waitRmsMin = Math.min(waitRmsMin, rms);
+        if (rms > Math.max(0.008, waitRmsMin * 1.8)) waitAttack = true;
+        const ok = heard !== null && Math.abs(centsToNearestOctave((heard - waitNote.midi) * 100)) <= waitTolerance();
+        waitFrames = ok && waitAttack ? waitFrames + 1 : 0;
+      }
       if (highway instanceof SingLane) highway.heard = heard;
       for (const ev of judge.update(heard, highway.tick, highway.speed, r.rms)) {
         const lane = ev.note.lane;
@@ -1526,7 +1548,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
         gameKeeper.register(ev.judgment);
         hype.hit(ev.judgment);
         if (hype.combo > 0 && hype.combo % 10 === 0 && hype.value > 0.45) crowd.cheer(Math.min(1.2, hype.value + 0.2));
-        highway.feedback(ev.note, ev.judgment);
+        highway.feedback(ev.note, ev.judgment, ev.deltaMs);
         flash(ev.judgment, ev.note.name);
         if (gameKeeper.combo > 0 && gameKeeper.combo % 10 === 0) pulse($('gMult'));
       }
@@ -1566,6 +1588,8 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     gameRunning = false;
     root.classList.remove('playing');
     waiting = null;
+    waitNote = null;
+    if (highway) highway.hold = null;
     setWaitMsg('');
     api.stop();
     api.metronomeVolume = 0;
@@ -1625,6 +1649,8 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     root.querySelectorAll<HTMLElement>('[data-pace]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.pace === b.dataset.pace)));
     if (!on && waiting) {
       waiting = null;
+      waitNote = null;
+      if (highway) highway.hold = null;
       setWaitMsg('');
       if (gameRunning) api.play();
     }

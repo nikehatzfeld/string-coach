@@ -35,12 +35,12 @@ export interface JudgeOptions {
 }
 
 export const DEFAULT_JUDGE: JudgeOptions = {
-  perfectMs: 80,
-  earlyMs: 160,
-  lateMs: 260,
-  toleranceCents: 50,
+  perfectMs: 60,
+  earlyMs: 140,
+  lateMs: 200,
+  toleranceCents: 40,
   latencyMs: 80,
-  stableFrames: 2,
+  stableFrames: 3,
 };
 
 /**

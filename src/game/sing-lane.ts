@@ -48,8 +48,12 @@ export class SingLane {
     this.playing = playing;
   }
 
+  /** Note par note : pendant l'attente, la piste reste sur ce tick (la note attendue posée sur la ligne). */
+  hold: number | null = null;
+
   get tick(): number {
-    return this.playing ? this.anchorTick + (performance.now() - this.anchorTime) * this.ticksPerMs : this.anchorTick;
+    const t = this.playing ? this.anchorTick + (performance.now() - this.anchorTime) * this.ticksPerMs : this.anchorTick;
+    return this.hold !== null ? this.hold : t;
   }
 
   get speed(): number {

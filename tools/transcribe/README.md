@@ -76,6 +76,15 @@ Chaque morceau a son petit script `recettes/<clé>_final.py`, qui écrit `<clé>
 - dans les autres sections, joue la grille en arpèges de croches avec `arrange.arpeggio_bars` (formes ouvertes `SHAPES`) ;
 - quand la basse se tait, prend les accords dans le chroma (`chroma_ch.bar_chords`).
 
+## 4 bis. Paroles et version voix
+
+- **Paroles synchronisées** : prends un LRC (lrclib.net). Trouve le décalage entre l'album et ton mp3 en corrélant les débuts de ligne avec l'activité du stem voix recalé. Génère ensuite les syllabes datées :
+  ```bash
+  npx tsx tools/transcribe/lrc_timed.ts recettes/x.lrc <décalage s> recettes/x.timed.json
+  ```
+  Dans `pack.json`, ajoute `"timed": "recettes/x.timed.json"`. Les temps sont donnés en temps audio recalé ; `build_pack.py` les convertit en temps de partition (audio − offset), qui est le format attendu par l'appli.
+- **Version voix** : une seconde entrée dans `pack.json`, avec la même instru et le même `audio_id`, `instruments: ["voice"]`, et `flow: true` si le chant est parlé. La mélodie se relève avec `run.py` sur le stem `vocals`, puis se nettoie dans la gamme (voir `ujefv_final.py` dans les recettes).
+
 ## 5. Assembler, vérifier, livrer
 
 ```bash
