@@ -965,6 +965,8 @@ body.in-player .tuner-float, body.in-player .metro { right: 0.75rem; bottom: 0.7
 .hype-meter span { display: block; height: 100%; width: 0; border-radius: 4px; background: linear-gradient(90deg, #6ea8ff, #ffb547, #ff6b6b); transition: width 0.3s; }
 .g-wait { position: absolute; left: 50%; top: 0.6rem; transform: translateX(-50%); z-index: 3; padding: 0.6rem 1.2rem; border-radius: 999px; background: rgba(10, 12, 18, 0.85); border: 1px solid rgba(255, 181, 71, 0.6); color: var(--accent); font-weight: 800; font-size: 1.3rem; white-space: nowrap; animation: pulseWait 1.2s ease-in-out infinite; }
 .g-wait[hidden] { display: none; }
+.g-wait { cursor: pointer; text-align: center; }
+.g-wait small { display: block; font-size: 0.7rem; font-weight: 600; color: var(--muted, #9aa3b2); }
 @keyframes pulseWait { 50% { box-shadow: 0 0 0 8px rgba(255, 181, 71, 0.15); } }
 .game-views { padding: 2px; }
 .game-views button { min-height: 32px; padding: 0.2em 0.7em; font-size: 0.85rem; }

@@ -1228,13 +1228,14 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   let ambLast = 0;
   /** Ce qu'on attend pour relancer la musique (mode « la musique m'attend »). */
   let waiting: (() => boolean) | null = null;
-  let waitSince = 0;
   let waitSkip: (() => void) | null = null;
   /** Note par note : note attendue, images justes d'affilée, attaque vue depuis la pause (corde rejouée), niveau plancher. */
   let waitNote: GameNote | null = null;
   let waitFrames = 0;
   let waitAttack = false;
   let waitRmsMin = Infinity;
+  /** Dernière note validée (pour exiger de rejouer la corde si la suivante est la même). */
+  let waitLastMidi: number | null = null;
   /** Justesse exigée en note par note (cents, n'importe quelle octave : le micro confond souvent les octaves). */
   const waitTolerance = () => Math.max(35, prefs.tolerance);
   // Guitare : je joue les notes, les accords, ou à deux.
@@ -1324,7 +1325,18 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     const el = $('gWaitMsg');
     el.hidden = !txt;
     el.textContent = txt;
+    if (txt) {
+      const hint = document.createElement('small');
+      hint.textContent = 'toucher pour passer';
+      el.append(hint);
+    }
   };
+  // Note par note : la musique attend la bonne note ; toucher le message passe la note (comptée ratée).
+  $('gWaitMsg').addEventListener('click', () => {
+    if (!waiting) return;
+    waitSkip?.();
+    waiting = () => true;
+  });
   function ambience() {
     const now = performance.now();
     hype.tick((now - ambLast) / 1000);
@@ -1340,14 +1352,12 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     // La musique attend la bonne note (ou le bon accord) : pause juste après le moment prévu, reprise dès qu'on la joue.
     if (!gameRunning || !judge || !highway) return;
     if (waiting) {
-      const timeout = now - waitSince > 4000;
-      if (waiting() || timeout) {
-        // Pas reconnu au bout de 4 s : on passe (la note compte comme ratée), pour ne jamais rester bloqué.
-        if (timeout) waitSkip?.();
+      // La musique ne repart qu'une fois la bonne note jouée (ou si on touche le message pour passer).
+      if (waiting()) {
         waiting = null;
         waitSkip = null;
         waitNote = null;
-        highway.hold = null;
+        highway.release();
         setWaitMsg('');
         api.play();
       }
@@ -1357,7 +1367,6 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     const pause = (done: () => boolean, msg: string, skip?: () => void) => {
       waiting = done;
       waitSkip = skip ?? null;
-      waitSince = now;
       api.pause();
       syncInstru(lastTick, false);
       setWaitMsg(msg);
@@ -1368,16 +1377,19 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       return;
     }
     const n = judge.notes.find((x) => !x.judged);
-    // La musique s'arrête juste avant la ligne : la note attendue reste posée dessus, sans la dépasser.
-    if (n && highway.tick >= n.tick - 60 * ticksPerMs) {
+    highway.ceiling = n ? n.tick : null;
+    // La note attendue arrive sur la ligne : la musique s'arrête, la note reste posée dessus sans la dépasser.
+    if (n && highway.tick >= n.tick) {
       highway.hold = n.tick;
       waitNote = n;
       waitFrames = 0;
-      waitAttack = false;
+      // Note différente de la précédente : la jouer suffit (même attaquée un peu en avance). Même note : rejouer la corde.
+      waitAttack = n.midi !== waitLastMidi;
       waitRmsMin = Infinity;
       pause(() => {
         // Note par note : la corde doit être rejouée (attaque) et la note tenue juste 3 images d'affilée.
         if (!n.judged && waitAttack && waitFrames >= 3) {
+          waitLastMidi = n.midi;
           n.judged = 'good';
           gameKeeper.register('good');
           hype.hit('good');
@@ -1512,7 +1524,8 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     hype.reset();
     waiting = null;
     waitNote = null;
-    if (highway) highway.hold = null;
+    if (highway) highway.clearHold();
+    waitLastMidi = null;
     setWaitMsg('');
     judge.reset();
     chordJudge?.reset();
@@ -1589,7 +1602,8 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     root.classList.remove('playing');
     waiting = null;
     waitNote = null;
-    if (highway) highway.hold = null;
+    if (highway) highway.clearHold();
+    waitLastMidi = null;
     setWaitMsg('');
     api.stop();
     api.metronomeVolume = 0;
@@ -1647,10 +1661,11 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     prefs.gameWait = on;
     savePrefs();
     root.querySelectorAll<HTMLElement>('[data-pace]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.pace === b.dataset.pace)));
+    if (!on && highway) highway.clearHold();
     if (!on && waiting) {
       waiting = null;
       waitNote = null;
-      if (highway) highway.hold = null;
+      waitLastMidi = null;
       setWaitMsg('');
       if (gameRunning) api.play();
     }
