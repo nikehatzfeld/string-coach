@@ -24,9 +24,10 @@ describe('ferveur du public', () => {
     const afterWrong = h.value;
     h.tick(1);
     const calm = afterWrong - h.value;
-    for (let i = 0; i < 4; i++) h.tick(1); // 5 s sans jouer
-    expect(afterWrong - h.value).toBeGreaterThan(calm * 5);
-    for (let i = 0; i < 5; i++) h.tick(1); // > 8 s : la série s'éteint
+    for (let i = 0; i < 9; i++) h.tick(1); // 10 s sans jouer
+    expect(afterWrong - h.value).toBeGreaterThan(calm * 9);
+    expect(h.value).toBeGreaterThan(0.8); // mais tout doucement
+    for (let i = 0; i < 6; i++) h.tick(1); // > 15 s : la série s'éteint
     expect(h.combo).toBe(0);
   });
 });
