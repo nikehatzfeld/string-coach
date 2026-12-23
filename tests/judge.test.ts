@@ -13,8 +13,9 @@ const at = (ms: number) => ms * TPM;
 describe('arbitre du mode jeu', () => {
   it('parfait à l’heure, compensation de latence', () => {
     const j = new GameJudge(notes(), { latencyMs: 0 });
-    expect(j.update(69, at(500), TPM)).toEqual([]); // 1re image : stabilisation
-    const ev = j.update(69, at(516), TPM);
+    expect(j.update(69, at(500), TPM)).toEqual([]); // 1re et 2e images : stabilisation
+    expect(j.update(69, at(516), TPM)).toEqual([]);
+    const ev = j.update(69, at(532), TPM);
     expect(ev[0].judgment).toBe('perfect');
   });
 
@@ -22,24 +23,36 @@ describe('arbitre du mode jeu', () => {
     const j = new GameJudge(notes(), { latencyMs: 0 });
     j.update(69, at(500), TPM);
     j.update(69, at(516), TPM);
+    j.update(69, at(532), TPM);
     // Note tenue jusqu'à la 2e : pas validée sans relâcher.
     expect(j.update(69, at(1000), TPM)).toEqual([]);
     expect(j.update(69, at(1016), TPM)).toEqual([]);
     j.update(null, at(1030), TPM);
     j.update(69, at(1040), TPM);
-    expect(j.update(69, at(1056), TPM)[0].judgment).toBe('perfect');
+    j.update(69, at(1056), TPM);
+    expect(j.update(69, at(1072), TPM)[0].judgment).toBe('perfect');
   });
 
   it('bien en retard, ratée si absente, fausse note ignorée', () => {
     const j = new GameJudge(notes(), { latencyMs: 0 });
     j.update(70, at(500), TPM); // fausse note (La#)
     j.update(70, at(516), TPM);
-    j.update(69, at(700), TPM);
-    expect(j.update(69, at(716), TPM)[0]).toMatchObject({ judgment: 'good' });
+    j.update(69, at(620), TPM);
+    j.update(69, at(636), TPM);
+    expect(j.update(69, at(652), TPM)[0]).toMatchObject({ judgment: 'good' });
     // La 2e note n'est jamais jouée : ratée après la fenêtre.
     const ev = j.update(null, at(1000 + 300), TPM);
     expect(ev.map((e) => e.judgment)).toEqual(['miss']);
     j.update(null, at(5000), TPM);
     expect(j.done).toBe(true);
+  });
+
+  it('plus précis : trop tôt, trop tard ou faux de 45 cents ne compte pas', () => {
+    const j = new GameJudge(notes(), { latencyMs: 0 });
+    for (const ms of [300, 316, 332]) expect(j.update(69, at(ms), TPM)).toEqual([]); // 200 ms trop tôt
+    for (const ms of [500, 516, 532]) expect(j.update(69.45, at(ms), TPM)).toEqual([]); // 45 cents trop haut
+    const late = new GameJudge(notes(), { latencyMs: 0 });
+    const ev = [720, 736, 752].flatMap((ms) => late.update(69, at(ms), TPM)); // 220 ms en retard
+    expect(ev.map((e) => e.judgment)).toEqual(['miss']);
   });
 });

@@ -35,14 +35,22 @@ for s in cfg['songs']:
         for f in (f'{out}/{d}_inst.wav', f'{out}/{d}_rb.wav'): os.remove(f)
     o = dict(base.get(title) or s['meta'])          # nouveau morceau : « meta » donne id, composer, style…
     f = tmap(d)
-    tl = [{**w, 't': round(f(w['t']) * k, 3)} for w in (o.get('timedLyrics') or [])]
+    # Paroles : t = secondes depuis le début de la partition (temps audio - offset), dans l'appli comme dans le pack.
+    # Ancienne copie : temps partition -> temps audio d'origine (+ ancien offset) -> recalé (map) -> instru finale (× k) -> - nouvel offset.
+    off0 = (o.get('audio') or {}).get('offset', 0); new_off = s['offset'] * k
+    conv = lambda x: round(f(x + off0) * k - new_off, 3)
+    tl = [{**w, 't': conv(w['t'])} for w in (o.get('timedLyrics') or [])]
+    if s.get('timed'):   # paroles calées sur l'audio recalé (warp), ex. LRC décalé : temps audio warp
+        tl = [{**w, 't': round(w['t'] * k - new_off, 3)} for w in json.load(open(P(s['timed'])))]
     vs = o.get('voiceSegments'); vs = json.loads(vs) if isinstance(vs, str) else (vs or [])
     o.pop('savedAt', None)
-    audio_id = (o.get('audio') or {}).get('id', 'audio-' + o['id']).split('-r')[0] + f'-r{REV}'
+    audio_id = s.get('audio_id') or (o.get('audio') or {}).get('id', 'audio-' + o['id']).split('-r')[0] + f'-r{REV}'
     o.update({'title': title, 'notation': dedupe(json.load(open(P(s['notation'])))['notation']), 'tempo': target,
               'timeSignature': o.get('timeSignature', [4, 4]), 'audio': {'id': audio_id, 'offset': round(s['offset'] * k, 4)},
               'instruments': s.get('instruments', ['guitar']), 'packRev': REV, 'level': s.get('level', 2),
-              'voiceSegments': [[round(f(a) * k, 3), round(f(b) * k, 3)] for a, b in vs]})
+              'voiceSegments': [[conv(a), conv(b)] for a, b in vs]})
+    for kk in ('flow', 'style', 'composer'):
+        if kk in s: o[kk] = s[kk]
     if tl: o['timedLyrics'] = tl
     else: o.pop('timedLyrics', None)
     songs.append({'song': o, 'instru': os.path.basename(mp3)})

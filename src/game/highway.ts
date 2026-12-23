@@ -32,6 +32,10 @@ export class Highway {
   heard: number | null = null;
   /** Part de la largeur occupée par la piste en bas (pour la scène). */
   roadFraction = 0.5;
+  /** Note par note : pendant l'attente, la piste reste sur ce tick (la note attendue posée sur la ligne, sans la dépasser). */
+  hold: number | null = null;
+  /** Distance de la ligne de frappe au bas de la piste (px CSS) : ~1 cm de plus qu'avant pour voir la note arriver. */
+  static readonly HIT_MARGIN = 102;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -55,16 +59,19 @@ export class Highway {
   }
 
   get tick(): number {
-    return this.playing ? this.anchorTick + (performance.now() - this.anchorTime) * this.ticksPerMs : this.anchorTick;
+    const t = this.playing ? this.anchorTick + (performance.now() - this.anchorTime) * this.ticksPerMs : this.anchorTick;
+    return this.hold !== null ? this.hold : t;
   }
 
   get speed(): number {
     return this.ticksPerMs;
   }
 
-  feedback(note: GameNote, j: Judgment): void {
+  /** @param deltaMs écart de rythme (négatif = en avance) : « tôt » / « tard » quand ce n'est pas parfait. */
+  feedback(note: GameNote, j: Judgment, deltaMs?: number): void {
     const now = performance.now();
-    this.popups.push({ lane: note.lane, text: LABEL[j], color: LABEL_COLOR[j], born: now });
+    const when = j === 'good' && deltaMs !== undefined ? (deltaMs < 0 ? ' · tôt' : ' · tard') : '';
+    this.popups.push({ lane: note.lane, text: LABEL[j] + when, color: LABEL_COLOR[j], born: now });
     if (j !== 'miss') this.flashes.push({ lane: note.lane, born: now, color: LANE_COLORS[note.lane % LANE_COLORS.length] });
   }
 
@@ -87,7 +94,7 @@ export class Highway {
 
     const lanes = this.laneNames.length;
     const top = 8;
-    const hitY = h - 64;
+    const hitY = h - Highway.HIT_MARGIN;
     // Perspective légère : la piste se resserre vers le haut.
     const spreadBottom = Math.min(w - 24, lanes * 175);
     this.roadFraction = spreadBottom / w;
@@ -156,7 +163,7 @@ export class Highway {
       ctx.font = '700 15px system-ui, sans-serif';
       ctx.textAlign = 'center';
       const nm = this.laneNames[l];
-      ctx.fillText(laneW(hitY) < 70 ? nm.split(' ')[0] : nm, x, h - 14);
+      ctx.fillText(laneW(hitY) < 70 ? nm.split(' ')[0] : nm, x, hitY + 56);
     }
 
     // Éclairs de réussite
