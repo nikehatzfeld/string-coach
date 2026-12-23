@@ -36,6 +36,8 @@ export interface JudgeOptions {
   stableFrames: number;
   /** « Parfait » : à l'heure ET juste à ± ce nombre de cents. */
   perfectCents: number;
+  /** Écart d'octave maximal accepté (demi-tons) : le micro confond parfois l'octave, pas davantage. */
+  maxOctaveSemis: number;
 }
 
 export const DEFAULT_JUDGE: JudgeOptions = {
@@ -46,6 +48,7 @@ export const DEFAULT_JUDGE: JudgeOptions = {
   latencyMs: 80,
   stableFrames: 3,
   perfectCents: 15,
+  maxOctaveSemis: 12,
 };
 
 /**
@@ -59,6 +62,11 @@ export class GameJudge {
   private lastHitMidi: number | null = null;
   private needRelease = false;
   private releasePeak = 0;
+  /** Détection d'attaque (coup de médiator / d'archet) : plancher du niveau, niveau précédent, tick de la dernière attaque. */
+  private floor = 0;
+  private prevRms = 0;
+  private onsetTick = -Infinity;
+  private lastHitTick = -Infinity;
 
   constructor(
     readonly notes: GameNote[],
@@ -77,6 +85,10 @@ export class GameJudge {
     this.candidate = null;
     this.lastHitMidi = null;
     this.needRelease = false;
+    this.floor = 0;
+    this.prevRms = 0;
+    this.onsetTick = -Infinity;
+    this.lastHitTick = -Infinity;
   }
 
   /**
@@ -94,6 +106,12 @@ export class GameJudge {
     const eff = tick - o.latencyMs * ticksPerMs;
     const late = o.lateMs * ticksPerMs;
     const early = o.earlyMs * ticksPerMs;
+    // Attaque : le niveau bondit au-dessus du plancher (une note qui résonne ou un son de fond ne valide rien).
+    if (rms !== undefined) {
+      this.floor = this.floor === 0 ? rms : rms < this.floor ? rms : this.floor + (rms - this.floor) * 0.01;
+      if (rms > Math.max(0.003, this.floor * 2) && rms > this.prevRms * 1.3) this.onsetTick = eff;
+      this.prevRms = rms;
+    }
 
     // Notes dépassées : ratées.
     while (this.next < this.notes.length && (this.notes[this.next].judged || this.notes[this.next].tick + late < eff)) {
@@ -117,7 +135,9 @@ export class GameJudge {
       const n = this.notes[i];
       if (n.tick - early > eff) break;
       if (n.judged) continue;
-      if (Math.abs(centsToNearestOctave((heardMidi - n.midi) * 100)) <= o.toleranceCents) {
+      if (Math.abs(heardMidi - n.midi) <= o.maxOctaveSemis + 1 && Math.abs(centsToNearestOctave((heardMidi - n.midi) * 100)) <= o.toleranceCents) {
+        // Il faut une attaque récente, postérieure à la note précédente et proche de celle-ci.
+        if (rms !== undefined && (this.onsetTick <= this.lastHitTick || this.onsetTick < n.tick - early - 200 * ticksPerMs || eff - this.onsetTick > 300 * ticksPerMs)) continue;
         if (this.needRelease && n.midi === this.lastHitMidi) continue;
         match = n;
         break;
@@ -138,6 +158,7 @@ export class GameJudge {
     match.judged = judgment;
     events.push({ note: match, judgment, deltaMs, cents });
     this.lastHitMidi = match.midi;
+    this.lastHitTick = eff;
     this.needRelease = true;
     this.releasePeak = 0;
     this.candidate = null;

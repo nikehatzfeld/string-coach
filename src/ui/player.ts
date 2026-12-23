@@ -179,6 +179,17 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       <button id="ksBtn" class="more" aria-pressed="${prefs.keySignatures}" title="Armure à la clé, ou dièses et bémols écrits devant chaque note">Armure</button>
       ${rapFlow ? '<span class="muted" title="Pour le rap, le jeu et le pas à pas jugent le placement des syllabes, pas la hauteur">🎤 Rap : seul le placement compte</span>' : ''}
       <label class="no-live ${inst.kind === 'voice' ? '' : 'more'}" ${rapFlow ? 'style="display:none"' : ''} title="Justesse demandée">Justesse <input id="tol" type="range" min="10" max="100" step="5" value="${inst.kind === 'voice' ? prefs.voiceTolerance : prefs.tolerance}" /> <output id="tolOut">±${inst.kind === 'voice' ? prefs.voiceTolerance : prefs.tolerance} cents</output></label>
+      <label class="more" title="Écoute : la musique originale seule, les notes seules (son de synthèse), ou les deux ensemble">🔊 Écoute <select id="mixSel">
+        <option value="instru" ${prefs.listenMix === 'instru' ? 'selected' : ''}>Musique originale seule</option>
+        <option value="notes" ${prefs.listenMix === 'notes' ? 'selected' : ''}>Notes seules</option>
+        <option value="both" ${prefs.listenMix === 'both' ? 'selected' : ''}>Les deux</option></select></label>
+      <label class="more" title="Jeu : retard accepté sur chaque note (l'avance et le « Parfait » en découlent). Plus petit = plus exigeant">🎮 Timing <input id="gTiming" type="range" min="80" max="300" step="10" value="${prefs.timingMs}" /> <output id="gTimingOut">±${prefs.timingMs} ms</output></label>
+      <label class="more" title="Jeu : niveau du micro en dessous duquel rien n'est compté (monte-le si des notes sont validées toutes seules)">🎮 Seuil micro <input id="gGate" type="range" min="0" max="0.8" step="0.05" value="${prefs.micGate}" /> <output id="gGateOut">${Math.round(prefs.micGate * 100)} %</output></label>
+      <label class="more" title="Jeu : volume de la musique. Plus bas, le micro l'entend moins (avec un casque, mets-le à fond)">🎮 Musique <input id="gVol" type="range" min="0" max="1" step="0.05" value="${prefs.gameMusicVol}" /> <output id="gVolOut">${Math.round(prefs.gameMusicVol * 100)} %</output></label>
+      <label class="more" title="Jeu : exigence du public (vitesse à laquelle la popularité monte et retombe)">👏 Public <select id="gCrowdLvl">
+        <option value="facile" ${prefs.crowdLevel === 'facile' ? 'selected' : ''}>Facile</option>
+        <option value="normal" ${prefs.crowdLevel === 'normal' ? 'selected' : ''}>Normal</option>
+        <option value="expert" ${prefs.crowdLevel === 'expert' ? 'selected' : ''}>Exigeant</option></select></label>
       <button id="stepHold" class="only-step more" aria-pressed="${prefs.stepHold}" title="Tenir chaque note sa durée écrite (au tempo choisi)">⏱ Tenir la durée</button>
       <button id="stepDetache" class="only-step more" aria-pressed="${prefs.stepDetache}" title="Chaque note doit être attaquée : ${inst.id === 'violin' ? 'coup d’archet' : inst.id === 'guitar' ? 'nouveau coup de médiator ou de doigt' : inst.id === 'recorder' ? 'coup de langue « tu »' : 'nouvelle syllabe'} ou petit silence entre deux notes">✂ Détaché</button>
       <button id="restart" class="only-step more">↻ Recommencer</button>
@@ -240,7 +251,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
         <button id="gGuide" aria-pressed="${prefs.guide}" title="Joue la mélodie pendant que tu joues. Coupe-le avec des haut-parleurs : le micro l'entendrait.">🎵 Guide audio</button>
         <div class="mic-meter" title="Niveau du micro"><span class="lvl" id="gLvl"></span></div>
         <span id="gHeard" class="heard muted">—</span>
-        <label title="Retard du micro à compenser">Latence <input id="gLat" type="range" min="0" max="250" step="10" value="${prefs.latencyMs}" /> <output id="gLatOut">${prefs.latencyMs} ms</output></label>
+        <label title="Retard du micro à compenser (augmente-le si tes notes à l'heure sont jugées « en retard »)">🎮 Latence <input id="gLat" type="range" min="0" max="250" step="10" value="${prefs.latencyMs}" /> <output id="gLatOut">${prefs.latencyMs} ms</output></label>
       </div>
     </section>
     ${gChords && source.kind === 'library' ? `<div class="chord-strip no-game">
@@ -517,16 +528,30 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   const applyBacking = () => {
     muteRapMelody();
     const t = backingTracks();
-    if (instru && !instruBlocked) {
+    const orig = !!instru && !instruBlocked;
+    const hasMusic = orig || t.length > 0;
+    // Écoute : musique originale seule, notes seules, ou les deux (jamais imposé : sans fond musical, on entend les notes).
+    const listening = mode === 'live';
+    // « Musique seule » ne vaut que pour une vraie instru : un accompagnement généré sans la mélodie n'aide pas.
+    const mix = listening && hasMusic && prefs.backing ? (prefs.listenMix === 'instru' && !orig ? 'both' : prefs.listenMix) : 'both';
+    const musicOn = prefs.backing && mix !== 'notes';
+    if (!gameRunning) {
+      const mel = api.score?.tracks[Number(trackSel.value) || 0];
+      if (mel && !rapVoice) api.changeTrackMute([mel], mix === 'instru');
+    }
+    // En jeu, la musique est moins forte : le micro l'entend moins (réglage avancé).
+    const vol = mode === 'game' ? prefs.gameMusicVol : 1;
+    if (orig) {
       // Avec l'instru originale, l'accompagnement synthétique se tait.
-      instru.muted = !prefs.backing;
+      instru!.muted = !musicOn;
+      instru!.volume = Math.max(0, Math.min(1, vol));
       if (t.length) api.changeTrackMute(t, true);
       return;
     }
     if (!t.length) return;
     // Plus fort quand rien d'autre ne joue (rap, ou jeu sans guide) : c'est la musique qu'on accompagne.
-    api.changeTrackVolume(t, rapVoice || (mode === 'game' && !prefs.guide) ? 0.6 : BACKING_VOLUME);
-    api.changeTrackMute(t, !prefs.backing);
+    api.changeTrackVolume(t, (rapVoice || (mode === 'game' && !prefs.guide) ? 0.6 : BACKING_VOLUME) * vol);
+    api.changeTrackMute(t, !musicOn);
   };
   api.playerReady.on(applyBacking);
   api.scoreLoaded.on((score) => {
@@ -835,6 +860,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     if (m === 'step') setupTrainer();
     if (m === 'game') setupGame();
     if (m === 'live') board.show([]);
+    applyBacking();
   }
   app.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode as Mode)));
   const showGtab = () => app.querySelectorAll('[data-gtab]').forEach((x) => x.setAttribute('aria-pressed', String((x as HTMLElement).dataset.gtab === prefs.guitarView)));
@@ -1502,7 +1528,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       updateGameHud();
       return;
     }
-    judge = new GameJudge(notes, { latencyMs: prefs.latencyMs, toleranceCents: Math.max(30, prefs.tolerance - 5) });
+    judge = new GameJudge(notes, { latencyMs: prefs.latencyMs, toleranceCents: Math.max(30, prefs.tolerance - 5), ...timing() });
     const lanes = inst.kind === 'strings' ? [...inst.stringNamesFr].reverse() : ['Do', 'Ré', 'Mi', 'Fa', 'Sol', 'La', 'Si'];
     highway = new Highway($<HTMLCanvasElement>('highway'), notes, lanes);
     highway.sync(notes[0] ? notes[0].tick - 960 * 2 : 0, ticksPerMs, false);
@@ -1559,6 +1585,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     if (!judge) return;
     crowd.start();
     hype.reset();
+    hype.level = prefs.crowdLevel;
     lastOkMidi = null;
     wrongFrames = 0;
     wrongLock = null;
@@ -1576,7 +1603,8 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     updateGameHud();
     const ok = part === 'chords' || (await startMic((r) => {
       if (!gameRunning || !judge || !highway) return;
-      const heard = r.freq ? freqToMidiFloat(r.freq, prefs.a4) : null;
+      // Seuil micro (réglage avancé) : un son trop faible (musique de fond, résonance) ne compte pas.
+      const heard = r.freq && r.level >= prefs.micGate ? freqToMidiFloat(r.freq, prefs.a4) : null;
       if (waitNote && waiting) {
         const rms = r.rms ?? 0;
         waitRmsMin = Math.min(waitRmsMin, rms);
@@ -1727,6 +1755,36 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   toggle('gGuide', (on) => {
     prefs.guide = on;
     savePrefs();
+  });
+  /** Fenêtres de timing du jeu, depuis le réglage avancé. */
+  const timing = () => ({ lateMs: prefs.timingMs, earlyMs: Math.round(prefs.timingMs * 0.7), perfectMs: Math.round(prefs.timingMs * 0.3) });
+  const slider = (id: string, out: string, fmt: (v: number) => string, set: (v: number) => void) => {
+    const el = $<HTMLInputElement>(id);
+    el.addEventListener('input', () => {
+      const val = Number(el.value);
+      set(val);
+      savePrefs();
+      $(out).textContent = fmt(val);
+    });
+  };
+  slider('gTiming', 'gTimingOut', (v) => `±${v} ms`, (v) => {
+    prefs.timingMs = v;
+    if (judge) Object.assign(judge.opts, timing());
+  });
+  slider('gGate', 'gGateOut', (v) => `${Math.round(v * 100)} %`, (v) => (prefs.micGate = v));
+  slider('gVol', 'gVolOut', (v) => `${Math.round(v * 100)} %`, (v) => {
+    prefs.gameMusicVol = v;
+    applyBacking();
+  });
+  $<HTMLSelectElement>('gCrowdLvl').addEventListener('change', (e) => {
+    prefs.crowdLevel = (e.target as HTMLSelectElement).value as typeof prefs.crowdLevel;
+    hype.level = prefs.crowdLevel;
+    savePrefs();
+  });
+  $<HTMLSelectElement>('mixSel').addEventListener('change', (e) => {
+    prefs.listenMix = (e.target as HTMLSelectElement).value as typeof prefs.listenMix;
+    savePrefs();
+    applyBacking();
   });
   const lat = $<HTMLInputElement>('gLat');
   lat.addEventListener('input', () => {

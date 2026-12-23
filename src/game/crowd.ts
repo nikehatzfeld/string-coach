@@ -5,8 +5,20 @@ import type { Judgment } from './scoring';
  * tient d'autant plus longtemps que la série est longue, et retombe quand on rate.
  * Elle pilote le public (son de foule synthétisé) et la scène dessinée sur les côtés.
  */
+/** Exigence du public : gains, pertes et retombée. */
+const LEVELS = {
+  facile: { gain: 1.4, loss: 0.5, decay: 0.5 },
+  normal: { gain: 1, loss: 1, decay: 1 },
+  expert: { gain: 0.7, loss: 1.6, decay: 1.8 },
+} as const;
+export type CrowdLevel = keyof typeof LEVELS;
+
 export class Hype {
   value = 0;
+  level: CrowdLevel = 'normal';
+  private get k() {
+    return LEVELS[this.level] ?? LEVELS.normal;
+  }
   private streak = 0;
   /** Série de notes très justes (« Parfait » et à ±12 cents) : au bout d'un moment, feux d'artifice. */
   private fine = 0;
@@ -20,7 +32,7 @@ export class Hype {
     if (j === 'miss') {
       this.streak = 0;
       this.fine = 0;
-      this.value = Math.max(0, this.value - 0.05);
+      this.value = Math.max(0, this.value - 0.05 * this.k.loss);
       return;
     }
     this.idle = 0;
@@ -30,14 +42,14 @@ export class Hype {
     else this.fine = Math.floor(this.fine / 2);
     // Plus c'est juste, plus la salle s'enflamme ; les premières notes la réveillent, une longue série la fait exploser.
     const gain = j === 'perfect' ? (tight ? 0.11 : 0.09) : 0.07;
-    this.value = Math.min(1, this.value + gain * (1 + Math.min(1, this.streak / 20)));
+    this.value = Math.min(1, this.value + gain * this.k.gain * (1 + Math.min(1, this.streak / 20)));
   }
 
   /** Fausse note (hauteur tenue mais pas la bonne) : la salle se refroidit un peu. */
   wrong(): void {
     this.fine = 0;
     this.streak = Math.floor(this.streak / 2);
-    this.value = Math.max(0, this.value - 0.025);
+    this.value = Math.max(0, this.value - 0.025 * this.k.loss);
   }
 
   /** Retombée naturelle : plus la série est longue, plus la ferveur tient ; si on s'arrête, elle retombe. */
@@ -51,7 +63,7 @@ export class Hype {
       this.streak = 0;
       this.fine = 0;
     }
-    this.value = Math.max(0, this.value - drop * dtSec);
+    this.value = Math.max(0, this.value - drop * this.k.decay * dtSec);
   }
 
   /** Feux d'artifice : salle en feu et longue série très juste. */
