@@ -61,7 +61,7 @@ function placeIn(midi: number, position: number, inst: Instrument): Placed | nul
 const HEIGHT_COST = 1.5;
 const SHIFT_COST = 14;
 /** 4e doigt en extension : utile pour éviter un aller-retour de position pour une seule note. */
-const EXTENSION_COST = 4;
+const EXTENSION_COST = 10;
 const OPEN_SHIFT_COST = 2;
 const SHIFT_DISTANCE_COST = 0.5;
 const SLIDE_COST = 5;
@@ -283,7 +283,8 @@ export function solfege(midi: number, spelledFlat: boolean): string {
   return (spelledFlat ? NAMES_FLAT : NAMES)[((midi % 12) + 12) % 12];
 }
 
-function isExtension(p: Placed, inst: Instrument): boolean {
+/** 4e doigt en extension (un demi-ton au-delà de sa place normale) : affiché « 4+ ». */
+export function isExtension(p: Placed, inst: Instrument): boolean {
   return inst.id === 'violin' && p.finger === 4 && p.fret - (VIOLIN_BASE[p.position] ?? 0) === 6;
 }
 
@@ -300,6 +301,7 @@ export function fingerVariant(p: Placed, inst: Instrument): '' | 'bas' | 'haut' 
 
 /** Doigt affiché : « 2 », « 2↓ » (bas), « 3↑ » (haut), « 0 » (corde à vide). */
 export function fingerLabel(p: Placed, inst: Instrument): string {
+  if (isExtension(p, inst)) return '4+';
   const v = fingerVariant(p, inst);
   return `${p.finger}${v === 'bas' ? '↓' : v === 'haut' ? '↑' : ''}`;
 }

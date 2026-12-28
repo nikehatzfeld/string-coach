@@ -1,5 +1,5 @@
 import type { Instrument, InstrumentId } from './instruments';
-import { bestOctaveShift, placeMelody, positionLabel, solfege, type Placed } from './positions';
+import { bestOctaveShift, isExtension, placeMelody, positionLabel, solfege, type Placed } from './positions';
 import { backingKindFor, backingTracks, hasChords, type BackingKind } from './backing';
 import { beatsOf, parseNotation, type ParsedBar } from './notation';
 import { bowingPlan, type Bow, type BowingMode, type BowNote } from './bowing';
@@ -365,7 +365,7 @@ export function songToAlphaTex(song: Song, inst: Instrument, opts: { backing?: b
           // Guitare : la tablature donne la case, pas de numéros de doigts en plus (illisible).
           const bow = bowOf.get(tok);
           const slurs = [bow?.slurStart, bow?.slurEnd].filter(Boolean).map((id) => `slur ${id}`);
-          const noteFx = [...(p!.finger > 0 && inst.id !== 'guitar' ? [`lf ${p!.finger + 1}`] : []), ...(accOf.has(tok) ? [`acc ${accOf.get(tok)}`] : []), ...slurs];
+          const noteFx = [...(p!.finger > 0 && inst.id !== 'guitar' ? [`lf ${isExtension(p!, inst) ? 1 : p!.finger + 1}`] : []), ...(accOf.has(tok) ? [`acc ${accOf.get(tok)}`] : []), ...slurs];
           const lf = noteFx.length ? `{${noteFx.join(' ')}}` : '';
           if (bow?.dir) {
             const fxs = [...effects, bow.dir === 'down' ? 'sd' : 'su'];
