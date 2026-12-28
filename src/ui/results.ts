@@ -17,6 +17,8 @@ export interface ResultView {
   analysis?: import('../academy/critique').Critique | null;
   /** Enregistrement de la prise (URL locale). */
   recordingUrl?: string;
+  /** L'essentiel (3 lignes max, seulement ce qui est sûr). */
+  summary?: string[];
 }
 
 /** Fenêtre de fin de morceau. Renvoie l'action choisie. */
@@ -40,6 +42,7 @@ export function showResults(r: ResultView): Promise<'replay' | 'library'> {
       </div>
       ${r.tempoNote ? `<p class="tempo-note">${esc(r.tempoNote)}</p>` : ''}
       <p class="res-detail">${r.counts.perfect} parfaites · ${r.counts.good + r.counts.ok} correctes · ${r.counts.miss} ratées</p>
+      ${r.summary?.length ? `<div class="res-summary">${r.summary.map((l) => `<p>${esc(l)}</p>`).join('')}</div>` : ''}
       ${analysisHtml(r)}
       <div class="xp-box">
         <div class="xp-line"><span>+${r.outcome.xpGained} XP${r.outcome.challengeCompleted ? ' (dont 100 du défi du jour 🎯)' : ''}</span><span>Niveau ${lvl.level}</span></div>
@@ -147,11 +150,24 @@ function analysisHtml(r: ResultView): string {
   const a = r.analysis;
   if (!a && !r.recordingUrl) return '';
   const bar = (v: number) => `<span class="an-bar"><span style="width:${v}%;background:${v >= 80 ? 'var(--ok)' : v >= 60 ? 'var(--accent)' : 'var(--bad)'}"></span></span>`;
-  return `<details class="analysis" open><summary>🔍 Bilan détaillé</summary>
+  return `<details class="analysis"><summary>🔍 Détails</summary>
     ${r.recordingUrl ? `<p class="an-rec">🎙 Ta prise : <audio controls src="${r.recordingUrl}"></audio></p>` : ''}
     ${a ? `<div class="an-scores">${a.scores.map((s) => `<div><span>${esc(s.label)}</span>${bar(s.value)}<strong>${s.value}</strong></div>`).join('')}</div>
     ${a.good.length ? `<h4>👍 Ce qui est bien</h4><ul>${a.good.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
     ${a.fix.length ? `<h4>🛠 À reprendre</h4><ul>${a.fix.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
     ${a.worst.length ? `<h4>📍 Notes à revoir</h4><ul>${a.worst.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}` : ''}
   </details>`;
+}
+
+/** Bilan court à l'arrêt : quelques lignes, en surimpression, fermé d'un toucher (ou tout seul après 15 s). */
+export function showSummary(lines: string[]): void {
+  document.querySelector('.stop-summary')?.remove();
+  if (!lines.length) return;
+  const el = document.createElement('div');
+  el.className = 'stop-summary';
+  el.setAttribute('role', 'status');
+  el.innerHTML = `<div class="ss-title">Bilan</div>${lines.map((l) => `<p>${esc(l)}</p>`).join('')}<small>toucher pour fermer</small>`;
+  el.addEventListener('click', () => el.remove());
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 15000);
 }

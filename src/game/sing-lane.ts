@@ -1,3 +1,4 @@
+import { prefs } from '../state/prefs';
 import type { GameNote } from './judge';
 import type { Judgment } from './scoring';
 import { solfege } from '../songs/positions';
@@ -98,7 +99,7 @@ export class SingLane {
   }
 
   feedback(note: GameNote, j: Judgment): void {
-    this.popups.push({ text: LABEL[j], color: COLORS[j], born: performance.now(), y: note.midi });
+    if (prefs.liveHints) this.popups.push({ text: LABEL[j], color: COLORS[j], born: performance.now(), y: note.midi });
   }
 
   destroy(): void {

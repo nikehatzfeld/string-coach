@@ -1156,3 +1156,10 @@ body.in-player .tuner-float, body.in-player .metro { right: 0.75rem; bottom: 0.7
 .cd-easy { margin-left: 0.35rem; font-size: 0.62rem; font-weight: 700; padding: 0.05rem 0.35rem; border-radius: 999px; background: color-mix(in srgb, var(--ok) 25%, transparent); color: var(--ok); vertical-align: middle; }
 .cd-barre-tag { font-size: 0.7rem; font-weight: 700; color: var(--accent); }
 .tn-guitar-mode .tn-strings, .tn-guitar-mode .tn-scale, .tn-guitar-mode .tn-hint { display: none !important; }
+.stop-summary { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); z-index: 70; width: min(92vw, 460px); padding: 0.8rem 1rem 0.6rem; border-radius: 16px; background: rgba(14, 17, 26, 0.96); border: 1px solid var(--accent); box-shadow: 0 16px 40px rgba(0,0,0,0.5); cursor: pointer; animation: ssIn 0.25s ease-out; }
+.stop-summary .ss-title { font-weight: 800; color: var(--accent); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 0.3rem; }
+.stop-summary p { margin: 0.25rem 0; font-size: 0.98rem; line-height: 1.35; }
+.stop-summary small { display: block; text-align: right; color: var(--muted); font-size: 0.7rem; margin-top: 0.2rem; }
+@keyframes ssIn { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translate(-50%, 0); } }
+.res-summary { text-align: left; margin: 0.6rem 0; padding: 0.6rem 0.8rem; border-radius: 12px; background: var(--panel); border: 1px solid var(--border); } .res-summary p { margin: 0.25rem 0; }
+.player #section { max-width: 10.5rem; } .snd-btn, .voice-btn { flex-shrink: 0; }
