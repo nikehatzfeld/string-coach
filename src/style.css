@@ -1163,3 +1163,4 @@ body.in-player .tuner-float, body.in-player .metro { right: 0.75rem; bottom: 0.7
 @keyframes ssIn { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translate(-50%, 0); } }
 .res-summary { text-align: left; margin: 0.6rem 0; padding: 0.6rem 0.8rem; border-radius: 12px; background: var(--panel); border: 1px solid var(--border); } .res-summary p { margin: 0.25rem 0; }
 .player #section { max-width: 10.5rem; } .snd-btn, .voice-btn { flex-shrink: 0; }
+.bow-legend { margin: 0; padding: 0.15rem 1rem; font-size: 0.78rem; color: var(--muted); height: 1.3rem; overflow: hidden; white-space: nowrap; } .bow-legend[hidden] { display: none; } .bow-legend b { color: var(--text); }

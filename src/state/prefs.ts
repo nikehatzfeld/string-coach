@@ -69,6 +69,8 @@ export interface Prefs {
   easyChords: boolean;
   /** Remarques en direct pendant le jeu (justesse, tôt/tard…) ; sinon bilan à l'arrêt seulement. */
   liveHints: boolean;
+  /** Violon : coups d'archet proposés (aucun, détaché ⊓ ∨, liaisons proposées). */
+  bowing: 'none' | 'detache' | 'legato';
   /** Migrations des réglages déjà enregistrés. */
   prefsRev: number;
 }
@@ -110,6 +112,7 @@ const DEFAULTS: Prefs = {
   gameMusicVol: 0.7,
   easyChords: true,
   liveHints: false,
+  bowing: 'legato',
   prefsRev: 1,
 };
 

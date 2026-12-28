@@ -6,6 +6,8 @@ export interface StepTarget {
   beatIndex: number;
   /** Durée à tenir pour valider (ms), sinon options.holdMs. */
   holdMs?: number;
+  /** Liée à la précédente (même coup d'archet) : pas de détaché exigé. */
+  legato?: boolean;
 }
 
 export interface TrainerOptions {
@@ -138,7 +140,7 @@ export class StepTrainer {
     this.holdSince = null;
     const next = this.targets[this.idx];
     // Deux notes identiques de suite (ou mode détaché) : il faut relâcher avant de rejouer.
-    this.needRelease = !!next && !!prev && (this.options.detache || next.midi === prev.midi);
+    this.needRelease = !!next && !!prev && ((this.options.detache && !next.legato) || next.midi === prev.midi);
     this.releasePeak = 0;
   }
 }

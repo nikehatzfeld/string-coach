@@ -71,4 +71,11 @@ describe('arbitre du mode jeu', () => {
     l.update(null, at(450), TPM, 0.005);
     expect([490, 506, 522].flatMap((ms) => l.update(45, at(ms), TPM, 0.08))).toEqual([]);
   });
+  it('note liée (même coup d’archet) : validée sans nouvelle attaque', () => {
+    const ns = notes().map((n) => ({ ...n, legato: true }));
+    const j = new GameJudge(ns, { latencyMs: 0 });
+    const ev = [400, 450, 500, 516, 532, 548].flatMap((ms) => j.update(69, at(ms), TPM, 0.05));
+    expect(ev).toHaveLength(1);
+    expect(ev[0].judgment).not.toBe('miss');
+  });
 });

@@ -1,6 +1,6 @@
 import type * as alphaTab from '@coderline/alphatab';
 import { synth } from '@coderline/alphatab';
-import { sectionsFor, songToAlphaTex, type Section, type Song } from '../songs/alphatex';
+import { legatoFlags, sectionsFor, songToAlphaTex, type Section, type Song } from '../songs/alphatex';
 import { fingerNote, INSTRUMENTS } from '../songs/instruments';
 import { centsToNearestOctave, freqToMidiFloat, midiName } from '../songs/notation';
 import { centsStats, summarize, type NoteLog } from '../academy/metrics';
@@ -177,6 +177,10 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       <select id="repeat" class="no-live more" aria-label="Répétitions" title="Répéter l'exercice">
         ${[1, 3, 5, 10, 0].map((r) => `<option value="${r}" ${prefs.repeat === r ? 'selected' : ''}>${r === 0 ? '🔁 ∞' : r === 1 ? '🔁 1 fois' : `🔁 ${r} fois`}</option>`).join('')}
       </select>
+      ${inst.id === 'violin' ? `<label class="more" title="Coups d'archet proposés quand la partition n'en donne pas : ⊓ tiré, ∨ poussé ; une liaison (arc) = plusieurs notes dans le même coup d'archet">🎻 Archet <select id="bowSel">
+        <option value="legato" ${prefs.bowing === 'legato' ? 'selected' : ''}>Liés proposés (⊓ ∨ + liaisons)</option>
+        <option value="detache" ${prefs.bowing === 'detache' ? 'selected' : ''}>Détaché (⊓ ∨, une note par coup)</option>
+        <option value="none" ${prefs.bowing === 'none' ? 'selected' : ''}>Sans indication</option></select></label>` : ''}
       <button id="hintsBtn" class="more" aria-pressed="${prefs.liveHints}" title="Remarques pendant le jeu (justesse, tôt / tard). Coupées par défaut : le micro se trompe parfois ; un bilan court s'affiche à chaque Stop">💬 Remarques en direct</button>
       ${inst.id === 'guitar' ? `<button id="easyBtn" class="more" aria-pressed="${prefs.easyChords}" title="Accords faciles pour débuter : sans barré, 2-3 doigts, près du sillet (la forme peut être un renversement ou une 7e proche)">🖐 Accords faciles</button>` : ''}
       <button id="ksBtn" class="more" aria-pressed="${prefs.keySignatures}" title="Armure à la clé, ou dièses et bémols écrits devant chaque note">Armure</button>
@@ -261,6 +265,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       <div class="cs-list" id="csList">${[...new Set(chordChanges(source.song).map((c) => c.name))].map((c) => chordDiagram(c, { size: 'md' })).join('')}</div>
       <p class="cs-legend"><b>×</b> ne pas jouer · <b>○</b> à vide · <b>1 2 3</b> doigts · <b>↓ ↑</b> sens du grattage · tablature : 6 lignes = 6 cordes (la plus fine en haut), le chiffre = la case</p>
     </div>` : ''}
+    ${inst.id === 'violin' ? `<p id="bowLegend" class="bow-legend no-game" ${prefs.bowing === 'none' ? 'hidden' : ''}><b>⊓</b> tiré · <b>∨</b> poussé · <b>⌒</b> lié : notes dans le même coup d'archet (proposition)</p>` : ''}
     <div id="scroll" class="score-scroll no-game"><div id="score"></div></div>
     <p id="status" class="status">Chargement…</p>
     ${source.kind === 'library' && source.song.source ? `<p class="credit">Partition : <a href="${esc(source.song.source.url)}" target="_blank" rel="noopener">Mutopia Project</a> · ${esc(source.song.source.license)} · mélodie extraite automatiquement</p>` : ''}
@@ -582,10 +587,12 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   });
   api.error.on((e) => ($('status').textContent = `Erreur : ${e.message}`));
 
+  /** Violon : notes liées à la précédente (même coup d'archet), dans l'ordre des notes jouées. */
+  const legatoNow = (): boolean[] => (source.kind === 'library' && inst.id === 'violin' && prefs.bowing !== 'none' ? legatoFlags(source.song.id) : []);
   const texFor = (song: Song) =>
     (gView() === 'chords' && chordsToAlphaTex(song)) ||
-    (gView() === 'both' && bothToAlphaTex(song, songToAlphaTex(song, inst, { backing: false, keySignature: prefs.keySignatures }))) ||
-    songToAlphaTex(song, inst, { keySignature: prefs.keySignatures });
+    (gView() === 'both' && bothToAlphaTex(song, songToAlphaTex(song, inst, { backing: false, keySignature: prefs.keySignatures, bowing: prefs.bowing }))) ||
+    songToAlphaTex(song, inst, { keySignature: prefs.keySignatures, bowing: prefs.bowing });
   if (source.kind === 'library') {
     v.setSpacing(chordView());
     v.loadTex(texFor(source.song), gTracks());
@@ -1028,14 +1035,18 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   function setupTrainer() {
     const targets: StepTarget[] = [];
     beatsByTarget = [];
+    const leg = legatoNow();
+    let ni = -1;
     v.trackBeats.forEach((beat, i) => {
-      if (beat.isRest || beat.notes.length === 0 || !inSection(beat)) return;
+      if (beat.isRest || beat.notes.length === 0) return;
       if (beat.notes.every((n) => n.isTieDestination)) return;
+      ni++;
+      if (!inSection(beat)) return;
       // Durée écrite, liaisons comprises (en ticks : 960 par noire).
       let ticks = beat.playbackDuration;
       const all = v.trackBeats;
       for (let k = i + 1; k < all.length && all[k].notes.length && all[k].notes.every((n) => n.isTieDestination); k++) ticks += all[k].playbackDuration;
-      targets.push({ midi: Math.max(...beat.notes.map((n) => n.realValue)), beatIndex: i, ticks } as StepTarget & { ticks: number });
+      targets.push({ midi: Math.max(...beat.notes.map((n) => n.realValue)), beatIndex: i, ticks, legato: leg[ni] } as StepTarget & { ticks: number });
       beatsByTarget.push(beat);
     });
     // Voix : pas d'exigence de détaché (le chant lié ne baisse pas forcément le volume entre deux syllabes).
@@ -1497,15 +1508,21 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
 
   function buildGameNotes(): GameNote[] {
     const notes: GameNote[] = [];
+    const leg = legatoNow();
+    let ni = -1;
     for (const beat of v.trackBeats) {
-      if (beat.isRest || beat.notes.length === 0 || !inSection(beat)) continue;
+      if (beat.isRest || beat.notes.length === 0) continue;
+      const tieDest = beat.notes.every((n) => n.isTieDestination);
+      if (!tieDest) ni++;
+      if (!inSection(beat)) continue;
       const f = topFingering(beat);
       if (!f) continue;
-      if (beat.notes.every((n) => n.isTieDestination)) {
+      if (tieDest) {
         const prev = notes[notes.length - 1];
         if (prev) prev.duration += beat.playbackDuration;
         continue;
       }
+      const legato = inst.id === 'violin' && !!leg[ni];
       const finger = f.finger ?? suggestedFinger(f.fret, inst);
       if (inst.kind !== 'strings') {
         // Flûte, voix : une piste par nom de note (Do à Si) ; la voix affiche la syllabe à chanter.
@@ -1533,6 +1550,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
         // Violon : doigt ; guitare : case (comme sur la tablature).
         label: inst.id === 'violin' ? (f.label ?? String(finger ?? f.fret)) : String(f.fret),
         name: f.name,
+        ...(legato ? { legato } : {}),
       });
     }
     return notes;
@@ -1808,6 +1826,14 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     prefs.crowdLevel = (e.target as HTMLSelectElement).value as typeof prefs.crowdLevel;
     hype.level = prefs.crowdLevel;
     savePrefs();
+  });
+  document.getElementById('bowSel')?.addEventListener('change', (e) => {
+    prefs.bowing = (e.target as HTMLSelectElement).value as typeof prefs.bowing;
+    savePrefs();
+    if (source.kind !== 'library') return;
+    api.stop();
+    v.loadTex(texFor(source.song), gTracks());
+    $('bowLegend').hidden = prefs.bowing === 'none';
   });
   $('hintsBtn').addEventListener('click', () => {
     prefs.liveHints = !prefs.liveHints;
