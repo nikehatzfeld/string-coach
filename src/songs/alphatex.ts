@@ -184,6 +184,11 @@ const legatoBySong = new Map<string, boolean[]>();
 export function legatoFlags(songId: string): boolean[] {
   return legatoBySong.get(songId) ?? [];
 }
+/** Positions de la main (violon) du dernier rendu, une par note jouée : celles écrites sur la partition. */
+const positionsBySong = new Map<string, number[]>();
+export function notePositions(songId: string): number[] {
+  return positionsBySong.get(songId) ?? [];
+}
 
 export function songToAlphaTex(song: Song, inst: Instrument, opts: { backing?: boolean; keySignature?: boolean; bowing?: BowingMode } = {}): string {
   if (song.tex && inst.id === 'guitar') return song.tex;
@@ -349,6 +354,7 @@ export function songToAlphaTex(song: Song, inst: Instrument, opts: { backing?: b
         pos += b;
       }
     });
+    positionsBySong.set(song.id, bt.map((t) => t.p!.position));
     const plan = bowingPlan(bn, opts.bowing ?? 'none');
     plan.forEach((b, i) => bowOf.set(bt[i], b));
     legatoBySong.set(song.id, plan.map((b) => b.legato));
