@@ -1,3 +1,4 @@
+import { reloadOnce } from '../state/reload';
 import * as alphaTab from '@coderline/alphatab';
 import { prefs } from '../state/prefs';
 
@@ -14,7 +15,7 @@ export class ScoreView {
   readonly api: alphaTab.AlphaTabApi;
   private beats: alphaTab.model.Beat[] = [];
 
-  constructor(container: HTMLElement, scrollElement: HTMLElement) {
+  constructor(private readonly container: HTMLElement, scrollElement: HTMLElement) {
     this.api = new alphaTab.AlphaTabApi(container, {
       core: { logLevel: 'warning', fontDirectory: `${import.meta.env.BASE_URL}font/` },
       display: { staveProfile: alphaTab.StaveProfile.ScoreTab, scale: 1.1 },
@@ -46,6 +47,11 @@ export class ScoreView {
         .catch(() => {});
     });
     if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) (window as unknown as { __at: unknown }).__at = this.api;
+    this.api.renderFinished.on(() => {
+      this.rendered = true;
+      clearTimeout(this.renderTimer);
+    });
+    this.api.error.on(() => reloadOnce());
     this.api.scoreLoaded.on((score) => {
       this.beats = [];
       const staff = score.tracks[0]?.staves[0];
@@ -56,8 +62,23 @@ export class ScoreView {
 
   /** Charge un morceau alphaTex ; seules les pistes indiquées sont affichées (toutes sont jouées). */
   loadTex(tex: string, tracks: number[] | 'all' = 'all'): void {
+    this.watchRender();
     this.api.tex(tex, tracks);
   }
+
+  /**
+   * Partition blanche après une mise à jour du site : le worker de rendu (ancien nom de fichier) n'existe plus.
+   * Si rien n'est dessiné au bout de 10 s, on recharge la page une fois.
+   */
+  private renderTimer: number | undefined;
+  private watchRender(): void {
+    clearTimeout(this.renderTimer);
+    this.renderTimer = window.setTimeout(() => {
+      if (!this.rendered && document.visibilityState === 'visible' && this.container.isConnected && this.container.offsetParent !== null && this.container.getBoundingClientRect().width > 0) reloadOnce();
+    }, 10000);
+    this.rendered = false;
+  }
+  private rendered = false;
 
   loadFile(data: ArrayBuffer): boolean {
     return this.api.load(new Uint8Array(data));

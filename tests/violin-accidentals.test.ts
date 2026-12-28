@@ -12,6 +12,11 @@ describe('violon : altérations près de la note', () => {
     expect(tex.match(/acc #/g)?.length).toBe(2);
     expect(tex.match(/acc n/g)?.length).toBe(1);
   });
+  it('une note liée garde son orthographe (Mi♭ lié reste Mi♭)', () => {
+    const tex = songToAlphaTex(song('C5:4 Eb5:4 -:4 Eb5:4 | -:4 D5:4 r:2'), INSTRUMENTS.violin, { backing: false });
+    expect(tex).not.toContain('acc #');
+    expect(tex).toMatch(/-\.\d\{acc b\}/);
+  });
   it('avec l’armure de Sol, le Fa naturel a son ♮', () => {
     const tex = songToAlphaTex(song('F4:4 G4 A4 B4', 'G'), INSTRUMENTS.violin, { backing: false, keySignature: true });
     expect(tex).toContain('acc n');
