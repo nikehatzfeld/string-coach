@@ -65,6 +65,8 @@ export interface Prefs {
   micGate: number;
   /** Jeu : volume de la musique (plus bas = le micro l'entend moins). */
   gameMusicVol: number;
+  /** Guitare : accords faciles pour débutants (sans barré, 2-3 doigts, près du sillet). */
+  easyChords: boolean;
   /** Migrations des réglages déjà enregistrés. */
   prefsRev: number;
 }
@@ -104,6 +106,7 @@ const DEFAULTS: Prefs = {
   crowdLevel: 'normal',
   micGate: 0.3,
   gameMusicVol: 0.7,
+  easyChords: true,
   prefsRev: 1,
 };
 

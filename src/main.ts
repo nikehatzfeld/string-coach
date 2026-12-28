@@ -17,6 +17,8 @@ import { esc } from './ui/dom';
 import { toast } from './ui/results';
 import { mountMetronome } from './ui/metronome';
 import { mountTuner } from './ui/tuner';
+import { setEasyChords } from './songs/chords';
+import { prefs as appPrefs } from './state/prefs';
 
 // Après une mise à jour du site, une page restée ouverte peut demander des fichiers qui n'existent plus :
 // on recharge une fois pour prendre la nouvelle version (au lieu d'une erreur « Failed to fetch module »).
@@ -47,6 +49,7 @@ try {
 }
 
 const app = document.getElementById('app')!;
+setEasyChords(appPrefs.easyChords);
 installSpatialNav();
 mountMetronome();
 mountTuner();

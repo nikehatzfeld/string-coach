@@ -250,7 +250,7 @@ export function renderChordPlay(app: HTMLElement, chartIn: ChordChart, back: () 
           barFrames.total++;
           if (r.ok) barFrames.ok++;
         }
-        $('cHeard').innerHTML = r.ok ? `✔ ${esc(chordNameFr(expected))}` : `j'entends plutôt <strong>${esc(chordNameFr(r.best))}</strong>`;
+        $('cHeard').innerHTML = r.ok ? `✔ ${esc(chordNameFr(expected))}` : `🎤 <strong>${esc(chordNameFr(r.best))}</strong> ✖`;
       }, prefs.micId || undefined);
       mic = m;
       $('cMic').setAttribute('aria-pressed', 'true');

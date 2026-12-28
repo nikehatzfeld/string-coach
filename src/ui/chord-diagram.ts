@@ -1,10 +1,11 @@
-import { chordNameFr, shapeFor } from '../songs/chords';
+import { chordNameFr, isSimplified, shapeFor } from '../songs/chords';
 import { esc } from './dom';
 
 /** Diagramme d'accord en SVG : cordes verticales (6e à gauche), cases horizontales, doigts numérotés. */
 export function chordDiagram(name: string, opts: { size?: 'sm' | 'md' | 'lg'; label?: boolean } = {}): string {
   const shape = shapeFor(name);
-  const label = opts.label !== false ? `<div class="cd-name">${esc(chordNameFr(name))} <small>${esc(name)}</small></div>` : '';
+  const easy = isSimplified(name) ? '<span class="cd-easy" title="Forme facile, sans barré">facile</span>' : '';
+  const label = opts.label !== false ? `<div class="cd-name">${esc(chordNameFr(name))} <small>${esc(name)}</small>${easy}</div>` : '';
   if (!shape) return `<div class="chord-diagram cd-${opts.size ?? 'md'}">${label}<div class="muted">?</div></div>`;
   const played = shape.frets.filter((f) => f > 0);
   const min = played.length ? Math.min(...played) : 1;
@@ -28,6 +29,7 @@ export function chordDiagram(name: string, opts: { size?: 'sm' | 'md' | 'lg'; la
     const xa = x0 + (6 - shape.barre.from) * dx;
     const xb = x0 + (6 - shape.barre.to) * dx;
     parts.push(`<rect x="${xa - 7}" y="${y0 + (r + 0.5) * dy - 7}" width="${xb - xa + 14}" height="14" rx="7" class="cd-barre"/>`);
+    parts.push(`<text x="${(xa + xb) / 2}" y="${y0 + (r + 0.5) * dy + 4}" class="cd-finger" text-anchor="middle">1</text>`);
   }
   shape.frets.forEach((f, s) => {
     const x = x0 + s * dx;
@@ -42,5 +44,6 @@ export function chordDiagram(name: string, opts: { size?: 'sm' | 'md' | 'lg'; la
       }
     }
   });
-  return `<div class="chord-diagram cd-${opts.size ?? 'md'}">${label}<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Accord ${esc(name)}">${parts.join('')}</svg></div>`;
+  const barreTag = shape.barre ? `<div class="cd-barre-tag">barré case ${shape.barre.fret}</div>` : '';
+  return `<div class="chord-diagram cd-${opts.size ?? 'md'}${shape.barre ? ' has-barre' : ''}">${label}${barreTag}<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Accord ${esc(name)}">${parts.join('')}</svg></div>`;
 }

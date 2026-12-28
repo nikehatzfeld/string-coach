@@ -144,8 +144,116 @@ export function transposeChord(name: string, semitones: number): string {
   return c.bass !== undefined ? `${out}/${(flat ? FLAT : SHARP)[(((c.bass + semitones) % 12) + 12) % 12]}` : out;
 }
 
-/** Forme à jouer : ouverte si elle existe, sinon barré (fondamentale sur la 6e ou la 5e corde, la plus basse). */
+/**
+ * Accords faciles (débutants) : jamais de barré, 2 à 4 doigts près du sillet.
+ * Formes choisies à la main pour les accords barrés courants (parfois un renversement ou une 7e proche).
+ */
+const EASY: Record<string, ChordShape> = {
+  F: S('xx3210', 'xx3210'), // Fmaj7, le « Fa du débutant »
+  Bb: S('xx0331', 'xx0341'), // Sib/Ré
+  B: S('xx4442', 'xx2341'),
+  Bm: S('x20202', 'x10203'), // Sim7
+  'F#m': S('xx4220', 'xx3120'), // Fa#m7
+  'F#': S('xx4320', 'xx3210'), // Fa#7
+  'F#7': S('xx4320', 'xx3210'),
+  Gm: S('xx0333', 'xx0234'),
+  Cm: S('xx1013', 'xx1024'),
+  'C#m': S('xx2120', 'xx2130'),
+  'C#': S('xx3121', 'xx3142'),
+  Eb: S('xx1343', 'xx1243'),
+  'G#m': S('xx1104', 'xx1204'),
+  Bbm: S('xx3321', 'xx3421'),
+  Ebm: S('xx1342', 'xx1342'),
+  B7: S('x21202', 'x21304'),
+};
+
+let easyMode = false;
+/** Active les accords faciles (réglage « Accords faciles », guitare). */
+export function setEasyChords(on: boolean): void {
+  easyMode = on;
+}
+export function easyChordsOn(): boolean {
+  return easyMode;
+}
+
+const EASY_QUALITY: Record<string, string> = { maj7: '', add9: '', '6': '', '9': '7', sus2: '', sus4: '', m6: 'm', m7: 'm', dim: 'm' };
+
+/** Voicing facile calculé : 4 cordes aiguës (Ré Sol Si Mi), cases 0 à 4, au plus 3 doigts, sans barré. */
+function solveEasy(c: ParsedChord, allowMini = false): ChordShape | null {
+  const pcs = (INTERVALS[c.quality] ?? INTERVALS['']).map((i) => (c.root + i) % 12);
+  const third = c.quality === '5' ? pcs[1] : pcs[1];
+  const OPEN4 = [50, 55, 59, 64];
+  let best: { score: number; f: number[] } | null = null;
+  const rec = (k: number, f: number[]) => {
+    if (k === 4) {
+      const notes = f.flatMap((x, i) => (x < 0 ? [] : [(OPEN4[i] + x) % 12]));
+      if (!notes.includes(c.root) || !notes.includes(third)) return;
+      const fretted = f.filter((x) => x > 0);
+      if ((allowMini ? new Set(fretted).size : fretted.length) > 3) return;
+      if (fretted.length && Math.max(...fretted) - Math.min(...fretted) > 2) return;
+      // Deux doigts sur la même case = petit barré : refusé.
+      if (!allowMini && new Set(fretted).size !== fretted.length) return;
+      const score = (f[3] < 0 ? 1.5 : 0) + fretted.length * 2 + fretted.reduce((a, b) => a + b, 0) * 0.3 + (notes[0] !== c.root ? 1.2 : 0) + (notes.includes(pcs[2] ?? -1) ? 0 : 0.6);
+      if (!best || score < best.score) best = { score, f: [...f] };
+      return;
+    }
+    // Mi aigu étouffé autorisé (pénalisé) quand rien ne tombe sous les doigts.
+    if (k === 3) {
+      f.push(-1);
+      rec(4, f);
+      f.pop();
+    }
+    for (let x = 0; x <= 4; x++) {
+      if (!pcs.includes((OPEN4[k] + x) % 12)) continue;
+      f.push(x);
+      rec(k + 1, f);
+      f.pop();
+    }
+  };
+  rec(0, []);
+  const b = best as { score: number; f: number[] } | null;
+  if (!b) return allowMini ? null : solveEasy(c, true);
+  const order = b.f.map((x, i) => ({ x, i })).filter((o) => o.x > 0).sort((p, q) => p.x - q.x || p.i - q.i);
+  const fingers = [0, 0, 0, 0];
+  let n = 0;
+  let prev = -1;
+  for (const o of order) {
+    if (!(allowMini && o.x === prev)) n++;
+    fingers[o.i] = n;
+    prev = o.x;
+  }
+  // Mini-barré (2-3 cordes, même doigt) : signalé sur le diagramme.
+  const dup = order.filter((o) => order.filter((p) => p.x === o.x).length > 1);
+  const barre = dup.length ? { fret: dup[0].x, from: 4 - Math.min(...dup.map((o) => o.i)), to: 4 - Math.max(...dup.map((o) => o.i)) } : undefined;
+  return { frets: [-1, -1, ...b.f], fingers: [0, 0, ...fingers], barre, open: !barre };
+}
+
+/** Forme facile : ouverte si elle existe, sinon forme débutant (table), sinon calculée. */
+export function easyShapeFor(name: string): ChordShape | null {
+  const c = parseChordName(name);
+  if (!c) return null;
+  const k = (q: string) => [chordName(c.root, q), chordName(c.root, q, true)];
+  for (const key of k(c.quality)) if (OPEN[key]) return OPEN[key];
+  for (const key of k(c.quality)) if (EASY[key]) return EASY[key];
+  const q = EASY_QUALITY[c.quality];
+  if (q !== undefined) {
+    for (const key of k(q)) if (OPEN[key] || EASY[key]) return OPEN[key] ?? EASY[key];
+  }
+  return solveEasy(q !== undefined ? { ...c, quality: q } : c) ?? standardShapeFor(name);
+}
+
+/** L'accord est-il simplifié par le mode facile (sa forme standard demande un barré) ? */
+export function isSimplified(name: string): boolean {
+  return easyMode && !!standardShapeFor(name)?.barre;
+}
+
+/** Forme à jouer : en mode facile la forme débutant, sinon la forme standard. */
 export function shapeFor(name: string): ChordShape | null {
+  return easyMode ? easyShapeFor(name) : standardShapeFor(name);
+}
+
+/** Forme standard : ouverte si elle existe, sinon barré (fondamentale sur la 6e ou la 5e corde, la plus basse). */
+export function standardShapeFor(name: string): ChordShape | null {
   const c = parseChordName(name);
   if (!c) return null;
   const key = chordName(c.root, c.quality);
@@ -154,7 +262,7 @@ export function shapeFor(name: string): ChordShape | null {
   if (OPEN[keyFlat]) return OPEN[keyFlat];
   // Qualités sans forme mobile : on se rabat sur la plus proche.
   const q = c.quality === 'add9' || c.quality === '6' ? '' : c.quality === 'm6' ? 'm' : c.quality === '9' ? '7' : c.quality;
-  if (q !== c.quality) return shapeFor(chordName(c.root, q));
+  if (q !== c.quality) return standardShapeFor(chordName(c.root, q));
   const cands = MOVABLE.filter((m) => m.quality === q).map((m) => {
     const open = m.root === 6 ? 4 : 9; // Mi grave, La
     const fret = (((c.root - open) % 12) + 12) % 12 || 12;
@@ -171,7 +279,7 @@ export function shapeFor(name: string): ChordShape | null {
 
 /** Difficulté d'une grille : nombre d'accords sans forme ouverte. */
 export function hardChords(chords: string[]): string[] {
-  return [...new Set(chords)].filter((c) => !shapeFor(c)?.open);
+  return [...new Set(chords)].filter((c) => !standardShapeFor(c)?.open);
 }
 
 /**

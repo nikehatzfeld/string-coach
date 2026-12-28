@@ -7,7 +7,7 @@ import type { Judgment } from './scoring';
  */
 
 const LANE_COLORS = ['#ff6b6b', '#ffb547', '#4fd1a5', '#6ea8ff', '#c084fc', '#f472b6'];
-const LABEL: Record<Judgment, string> = { perfect: 'Parfait !', good: 'Bien', ok: 'OK', miss: 'Raté' };
+const LABEL: Record<Judgment, string> = { perfect: '✔✔', good: '✔', ok: '≈', miss: '✖' };
 const LABEL_COLOR: Record<Judgment, string> = { perfect: '#4fd1a5', good: '#ffb547', ok: '#ffb547', miss: '#ff6b6b' };
 
 interface Popup {
@@ -92,7 +92,7 @@ export class Highway {
   /** @param deltaMs écart de rythme (négatif = en avance) : « tôt » / « tard » quand ce n'est pas parfait. */
   feedback(note: GameNote, j: Judgment, deltaMs?: number): void {
     const now = performance.now();
-    const when = j === 'good' && deltaMs !== undefined ? (deltaMs < 0 ? ' · tôt' : ' · tard') : '';
+    const when = j === 'good' && deltaMs !== undefined ? (deltaMs < 0 ? ' tôt' : ' tard') : '';
     this.popups.push({ lane: note.lane, text: LABEL[j] + when, color: LABEL_COLOR[j], born: now });
     if (j !== 'miss') this.flashes.push({ lane: note.lane, born: now, color: LANE_COLORS[note.lane % LANE_COLORS.length] });
   }

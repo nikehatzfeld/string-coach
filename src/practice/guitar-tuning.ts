@@ -20,6 +20,14 @@ export const GUITAR_STRINGS: GuitarString[] = [
   { n: 1, midi: 64, name: 'Mi aigu', note: 'E4', where: 'la plus fine, en bas (vers le sol)' },
 ];
 
+/** Violon : on accorde d'abord le La (référence), puis Ré, Sol et Mi. `n` = numéro de corde (1 = Mi, la plus fine). */
+export const VIOLIN_STRINGS: GuitarString[] = [
+  { n: 2, midi: 69, name: 'La', note: 'A4', where: '2e en partant de la droite (la corde de référence)' },
+  { n: 3, midi: 62, name: 'Ré', note: 'D4', where: '2e en partant de la gauche' },
+  { n: 4, midi: 55, name: 'Sol', note: 'G3', where: 'la plus grosse, tout à gauche' },
+  { n: 1, midi: 76, name: 'Mi', note: 'E5', where: 'la plus fine, tout à droite' },
+];
+
 export type Verdict = 'ok' | 'low' | 'high' | 'far-low' | 'far-high';
 
 /** Écart (en cents) entre la note entendue et la corde visée, octave près (le micro entend souvent l'harmonique). */
@@ -37,7 +45,16 @@ export function verdictOf(cents: number, tolerance = 5): Verdict {
   return cents < 0 ? 'low' : 'high';
 }
 
-export function advice(v: Verdict, s: GuitarString, cents: number): string {
+export function advice(v: Verdict, s: GuitarString, cents: number, violin = false): string {
+  if (violin) {
+    switch (v) {
+      case 'ok': return `✔ ${s.name} juste !`;
+      case 'low': return `↑ Un peu bas (${cents}) : visse le tendeur fin (petite vis du cordier).`;
+      case 'high': return `↓ Un peu haut (+${cents}) : dévisse le tendeur fin.`;
+      case 'far-low': return `⇈ Trop bas : tourne la cheville vers toi, doucement, puis finis au tendeur fin.`;
+      case 'far-high': return `⇊ Trop haut : détends à la cheville, puis remonte doucement.`;
+    }
+  }
   const semis = Math.round(Math.abs(cents) / 100);
   switch (v) {
     case 'ok':
