@@ -14,7 +14,12 @@ function forcedAccidentals(): Plugin {
     enforce: 'pre',
     transform(code, id) {
       if (!/alphaTab\.core(\.min)?\.mjs/.test(id) || !code.includes(SIG)) return null;
-      return code.replace(SIG, `${SIG}\n\t\tif (!quarterBend && accidentalMode >= 2 && accidentalMode !== 4 && accidentalMode !== 6) return ModelUtils.accidentalOffsetToType(spelling.accidentalOffset);`);
+      // Coups d'archet (⊓ / ∨) : alphaTab ne les dessine sur la portée que si la tablature est absente ;
+      // on les veut sur la portée du violon même quand la tablature existe (masquée).
+      const PICK = `effect: pickStrokeEffectInfo,\n\t\t\t\tmode: 0,\n\t\t\t\tshouldCreate: (staff) => !staff.showTablature`;
+      return code
+        .replace(SIG, `${SIG}\n\t\tif (!quarterBend && accidentalMode >= 2 && accidentalMode !== 4 && accidentalMode !== 6) return ModelUtils.accidentalOffsetToType(spelling.accidentalOffset);`)
+        .replace(PICK, `effect: pickStrokeEffectInfo,\n\t\t\t\tmode: 0,\n\t\t\t\tshouldCreate: () => true`);
     },
   };
 }

@@ -15,6 +15,8 @@ export interface GameNote {
   judged?: Judgment;
   /** Mesure (1 = première). */
   bar?: number;
+  /** Note liée à la précédente (même coup d'archet) : pas d'attaque exigée. */
+  legato?: boolean;
 }
 
 export interface JudgeEvent {
@@ -137,7 +139,7 @@ export class GameJudge {
       if (n.judged) continue;
       if (Math.abs(heardMidi - n.midi) <= o.maxOctaveSemis + 1 && Math.abs(centsToNearestOctave((heardMidi - n.midi) * 100)) <= o.toleranceCents) {
         // Il faut une attaque récente, postérieure à la note précédente et proche de celle-ci.
-        if (rms !== undefined && (this.onsetTick <= this.lastHitTick || this.onsetTick < n.tick - early - 200 * ticksPerMs || eff - this.onsetTick > 300 * ticksPerMs)) continue;
+        if (rms !== undefined && !n.legato && (this.onsetTick <= this.lastHitTick || this.onsetTick < n.tick - early - 200 * ticksPerMs || eff - this.onsetTick > 300 * ticksPerMs)) continue;
         if (this.needRelease && n.midi === this.lastHitMidi) continue;
         match = n;
         break;

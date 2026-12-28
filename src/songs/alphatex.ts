@@ -1,7 +1,8 @@
 import type { Instrument, InstrumentId } from './instruments';
 import { bestOctaveShift, placeMelody, positionLabel, solfege, type Placed } from './positions';
 import { backingKindFor, backingTracks, hasChords, type BackingKind } from './backing';
-import { parseNotation, type ParsedBar } from './notation';
+import { beatsOf, parseNotation, type ParsedBar } from './notation';
+import { bowingPlan, type Bow, type BowingMode, type BowNote } from './bowing';
 import { lyricsOf, lyricSyllables } from './lyrics';
 import { harmonize, needsHarmony } from './harmonize';
 import { chordDefinitions, chordsOf, guitarSound } from './guitar-tex';
@@ -178,7 +179,13 @@ export function songMidiRange(bars: ParsedBar[]): [number, number] {
 /** Convertit un morceau de la bibliothèque en alphaTex pour un instrument. */
 const prefsKs = (song: Song, opts: { keySignature?: boolean }) => !!song.key && opts.keySignature !== false;
 
-export function songToAlphaTex(song: Song, inst: Instrument, opts: { backing?: boolean; keySignature?: boolean } = {}): string {
+/** Liaisons d'archet du dernier rendu violon, par morceau : une entrée par note jouée (true = liée à la précédente). */
+const legatoBySong = new Map<string, boolean[]>();
+export function legatoFlags(songId: string): boolean[] {
+  return legatoBySong.get(songId) ?? [];
+}
+
+export function songToAlphaTex(song: Song, inst: Instrument, opts: { backing?: boolean; keySignature?: boolean; bowing?: BowingMode } = {}): string {
   if (song.tex && inst.id === 'guitar') return song.tex;
   if (inst.kind !== 'strings') return melodicToAlphaTex(song, inst, opts);
   const bars = parseNotation(song.notation);
@@ -311,6 +318,31 @@ export function songToAlphaTex(song: Song, inst: Instrument, opts: { backing?: b
       }
     });
   }
+  // Violon : coups d'archet proposés (tiré ⊓ / poussé ∨, liaisons).
+  const bowOf = new Map<Tok, Bow>();
+  if (inst.id === 'violin') {
+    const bn: BowNote[] = [];
+    const bt: Tok[] = [];
+    let rest = 0;
+    toks.forEach((row) => {
+      let pos = 0;
+      for (const t of row) {
+        const b = beatsOf(t.ev);
+        if (t.ev.kind === 'rest') rest += b;
+        else if (t.ev.kind === 'tie') {
+          if (bn.length) bn[bn.length - 1].beats += b;
+        } else if (t.p) {
+          bn.push({ midi: t.p.midi, beats: b, pos, restBefore: rest, string: t.p.string });
+          bt.push(t);
+          rest = 0;
+        }
+        pos += b;
+      }
+    });
+    const plan = bowingPlan(bn, opts.bowing ?? 'none');
+    plan.forEach((b, i) => bowOf.set(bt[i], b));
+    legatoBySong.set(song.id, plan.map((b) => b.legato));
+  }
   const body = toks
     .map((row) =>
       row
@@ -321,8 +353,14 @@ export function songToAlphaTex(song: Song, inst: Instrument, opts: { backing?: b
           if (ev.kind === 'rest') return `r.${dur}${fx}`;
           if (ev.kind === 'tie') return `-.${string}.${dur}${fx}`;
           // Guitare : la tablature donne la case, pas de numéros de doigts en plus (illisible).
-          const noteFx = [...(p!.finger > 0 && inst.id !== 'guitar' ? [`lf ${p!.finger + 1}`] : []), ...(accOf.has(tok) ? [`acc ${accOf.get(tok)}`] : [])];
+          const bow = bowOf.get(tok);
+          const slurs = [bow?.slurStart, bow?.slurEnd].filter(Boolean).map((id) => `slur ${id}`);
+          const noteFx = [...(p!.finger > 0 && inst.id !== 'guitar' ? [`lf ${p!.finger + 1}`] : []), ...(accOf.has(tok) ? [`acc ${accOf.get(tok)}`] : []), ...slurs];
           const lf = noteFx.length ? `{${noteFx.join(' ')}}` : '';
+          if (bow?.dir) {
+            const fxs = [...effects, bow.dir === 'down' ? 'sd' : 'su'];
+            return `${p!.fret}.${p!.string}${lf}.${dur}{${fxs.join(' ')}}`;
+          }
           return `${p!.fret}.${p!.string}${lf}.${dur}${fx}`;
         })
         .join(' '),
