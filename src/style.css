@@ -1164,3 +1164,25 @@ body.in-player .tuner-float, body.in-player .metro { right: 0.75rem; bottom: 0.7
 .res-summary { text-align: left; margin: 0.6rem 0; padding: 0.6rem 0.8rem; border-radius: 12px; background: var(--panel); border: 1px solid var(--border); } .res-summary p { margin: 0.25rem 0; }
 .player #section { max-width: 10.5rem; } .snd-btn, .voice-btn { flex-shrink: 0; }
 .bow-legend { margin: 0; padding: 0.15rem 1rem; font-size: 0.78rem; color: var(--muted); height: 1.3rem; overflow: hidden; white-space: nowrap; } .bow-legend[hidden] { display: none; } .bow-legend b { color: var(--text); }
+
+/* Violon : fond coloré selon la position (très léger, les notes restent lisibles). */
+.pos-layer { position: absolute; inset: 0; pointer-events: none; z-index: 1; mix-blend-mode: multiply; }
+#score { position: relative; }
+.pos-bg { position: absolute; border-radius: 4px; }
+.pos-bg-1 { background: rgba(90, 169, 255, 0.08); }
+.pos-bg-2 { background: rgba(79, 209, 165, 0.16); }
+.pos-bg-3 { background: rgba(255, 181, 71, 0.18); }
+.pos-bg-4 { background: rgba(255, 107, 107, 0.15); }
+.bow-legend > span + span { margin-left: 1.2rem; }
+.pos-legend i { font-style: normal; padding: 0 0.4rem; margin-left: 0.25rem; border-radius: 3px; color: var(--text); }
+.pos-legend .pl1 { background: rgba(90, 169, 255, 0.3); }
+.pos-legend .pl2 { background: rgba(79, 209, 165, 0.35); }
+.pos-legend .pl3 { background: rgba(255, 181, 71, 0.4); }
+.pos-legend .pl4 { background: rgba(255, 107, 107, 0.35); }
+
+/* Manche miniature au survol d'une note */
+.hover-neck { position: fixed; z-index: 60; width: min(420px, 92vw); background: var(--panel, #181b20); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 12px; padding: 0.4rem 0.5rem 0.3rem; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); pointer-events: none; }
+.hover-neck[hidden] { display: none; }
+.hover-neck .hn-board { width: 100%; }
+.hover-neck .hn-board svg { width: 100%; height: auto; display: block; }
+.hover-neck .hn-cap { margin: 0.2rem 0 0; font-size: 0.8rem; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

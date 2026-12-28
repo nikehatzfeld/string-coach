@@ -1,6 +1,6 @@
 import type * as alphaTab from '@coderline/alphatab';
 import { synth } from '@coderline/alphatab';
-import { legatoFlags, sectionsFor, songToAlphaTex, type Section, type Song } from '../songs/alphatex';
+import { legatoFlags, notePositions, sectionsFor, songToAlphaTex, type Section, type Song } from '../songs/alphatex';
 import { fingerNote, INSTRUMENTS } from '../songs/instruments';
 import { centsToNearestOctave, freqToMidiFloat, midiName } from '../songs/notation';
 import { centsStats, summarize, type NoteLog } from '../academy/metrics';
@@ -181,6 +181,9 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
         <option value="legato" ${prefs.bowing === 'legato' ? 'selected' : ''}>Liés proposés (⊓ ∨ + liaisons)</option>
         <option value="detache" ${prefs.bowing === 'detache' ? 'selected' : ''}>Détaché (⊓ ∨, une note par coup)</option>
         <option value="none" ${prefs.bowing === 'none' ? 'selected' : ''}>Sans indication</option></select></label>` : ''}
+      ${inst.id === 'violin' ? `<button id="posColBtn" class="more" aria-pressed="${prefs.positionColors}" title="Fond très légèrement coloré selon la position : bleu 1re, vert 2e, jaune 3e, rose 4e et plus">🎨 Couleur des positions</button>
+      <button id="fretBtn" class="more" aria-pressed="${prefs.violinFrets}" title="Manche dessiné avec des frettes (doigt entre deux frettes)">🎻 Violon à frettes</button>` : ''}
+      ${inst.kind === 'strings' ? `<button id="hoverNeckBtn" class="more" aria-pressed="${prefs.hoverNeck}" title="Survole (ou touche) une note : un petit manche montre où poser le doigt">🖱 Manche au survol</button>` : ''}
       <button id="hintsBtn" class="more" aria-pressed="${prefs.liveHints}" title="Remarques pendant le jeu (justesse, tôt / tard). Coupées par défaut : le micro se trompe parfois ; un bilan court s'affiche à chaque Stop">💬 Remarques en direct</button>
       ${inst.id === 'guitar' ? `<button id="easyBtn" class="more" aria-pressed="${prefs.easyChords}" title="Accords faciles pour débuter : sans barré, 2-3 doigts, près du sillet (la forme peut être un renversement ou une 7e proche)">🖐 Accords faciles</button>` : ''}
       <button id="ksBtn" class="more" aria-pressed="${prefs.keySignatures}" title="Armure à la clé, ou dièses et bémols écrits devant chaque note">Armure</button>
@@ -265,7 +268,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       <div class="cs-list" id="csList">${[...new Set(chordChanges(source.song).map((c) => c.name))].map((c) => chordDiagram(c, { size: 'md' })).join('')}</div>
       <p class="cs-legend"><b>×</b> ne pas jouer · <b>○</b> à vide · <b>1 2 3</b> doigts · <b>↓ ↑</b> sens du grattage · tablature : 6 lignes = 6 cordes (la plus fine en haut), le chiffre = la case</p>
     </div>` : ''}
-    ${inst.id === 'violin' ? `<p id="bowLegend" class="bow-legend no-game" ${prefs.bowing === 'none' ? 'hidden' : ''}><b>⊓</b> tiré · <b>∨</b> poussé · <b>⌒</b> lié : notes dans le même coup d'archet (proposition)</p>` : ''}
+    ${inst.id === 'violin' ? `<p class="bow-legend no-game"><span id="bowLegend" ${prefs.bowing === 'none' ? 'hidden' : ''}><b>⊓</b> tiré · <b>∨</b> poussé · <b>⌒</b> lié</span><span id="posLegend" class="pos-legend" ${prefs.positionColors ? '' : 'hidden'}>Fond : <i class="pl1">1re</i><i class="pl2">2e</i><i class="pl3">3e</i><i class="pl4">4e+ position</i></span></p>` : ''}
     <div id="scroll" class="score-scroll no-game"><div id="score"></div></div>
     <p id="status" class="status">Chargement…</p>
     ${source.kind === 'library' && source.song.source ? `<p class="credit">Partition : <a href="${esc(source.song.source.url)}" target="_blank" rel="noopener">Mutopia Project</a> · ${esc(source.song.source.license)} · mélodie extraite automatiquement</p>` : ''}
@@ -838,6 +841,108 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     $('neckBtn').setAttribute('aria-pressed', String(prefs.showNeck));
     $('neck').hidden = !prefs.showNeck;
   });
+  // Violon : fond très légèrement coloré selon la position de la main (1re, 2e, 3e, 4e et plus).
+  const posLayer = document.createElement('div');
+  posLayer.className = 'pos-layer';
+  function paintPositions() {
+    posLayer.replaceChildren();
+    const lookup = api.renderer.boundsLookup;
+    if (inst.id !== 'violin' || !prefs.positionColors || !placements.size || !lookup) return;
+    const host = $('score');
+    if (posLayer.parentElement !== host) host.appendChild(posLayer);
+    // Positions écrites sur la partition (une par note jouée), à défaut celles du placement local.
+    const written = source.kind === 'library' ? notePositions(source.song.id) : [];
+    const posOf = new Map<alphaTab.model.Beat, number>();
+    let ni = -1;
+    for (const b of v.trackBeats) {
+      if (b.isRest || !b.notes.length || b.notes.every((n) => n.isTieDestination)) continue;
+      ni++;
+      const w = written[ni] ?? placements.get(b)?.position;
+      if (w) posOf.set(b, w);
+    }
+    let pos = 1;
+    for (const sys of lookup.staffSystems)
+      for (const mb of sys.bars)
+        for (const bar of mb.bars) {
+          if (bar.bar.staff.track.index !== 0 || !bar.beats.length) continue;
+          const vb = bar.visualBounds;
+          const end = bar.realBounds.x + bar.realBounds.w;
+          let run: { pos: number; x: number } | null = null;
+          const close = (x1: number) => {
+            if (!run || run.pos < 1) return;
+            const d = document.createElement('div');
+            d.className = `pos-bg pos-bg-${Math.min(run.pos, 4)}`;
+            d.style.cssText = `left:${run.x}px;top:${vb.y - 6}px;width:${Math.max(0, x1 - run.x)}px;height:${vb.h + 12}px`;
+            posLayer.appendChild(d);
+          };
+          bar.beats.forEach((bb, i) => {
+            const p = posOf.get(bb.beat);
+            if (p) pos = p;
+            const x = i === 0 ? bar.realBounds.x : bb.realBounds.x;
+            if (!run || run.pos !== pos) {
+              close(x);
+              run = { pos, x };
+            }
+          });
+          close(end);
+        }
+  }
+  api.postRenderFinished.on(() => setTimeout(paintPositions, 0));
+  api.scoreLoaded.on(() => setTimeout(paintPositions, 20));
+
+  // Manche miniature au survol (souris) ou au toucher d'une note : où poser le doigt.
+  const hoverEl = document.createElement('div');
+  hoverEl.className = 'hover-neck';
+  hoverEl.hidden = true;
+  hoverEl.innerHTML = '<div class="hn-board"></div><p class="hn-cap"></p>';
+  let hoverBoard: Fingerboard | null = null;
+  let hoverBeat: alphaTab.model.Beat | null = null;
+  let hoverTimer: number | undefined;
+  const hideHover = () => {
+    hoverEl.hidden = true;
+    hoverBeat = null;
+  };
+  function showHoverAt(clientX: number, clientY: number, touch: boolean) {
+    if (inst.kind !== 'strings' || !prefs.hoverNeck || mode === 'game') return hideHover();
+    const lookup = api.renderer.boundsLookup;
+    const host = $('score');
+    if (!lookup) return;
+    const r = host.getBoundingClientRect();
+    const x = clientX - r.left;
+    const y = clientY - r.top;
+    const beat = lookup.getBeatAtPos(x, y);
+    const bb = beat ? lookup.findBeat(beat) : null;
+    if (!beat || !bb || beat.isRest) return hideHover();
+    const vb = bb.visualBounds;
+    const sb = bb.barBounds.visualBounds;
+    if (Math.abs(x - (vb.x + vb.w / 2)) > Math.max(18, vb.w) || y < sb.y - 50 || y > sb.y + sb.h + 30) return hideHover();
+    const f = topFingering(beat);
+    if (!f) return hideHover();
+    if (!hoverEl.isConnected) ($('scroll').parentElement ?? document.body).appendChild(hoverEl);
+    hoverEl.hidden = false;
+    if (!hoverBoard) hoverBoard = new Fingerboard(hoverEl.querySelector('.hn-board') as HTMLElement, inst);
+    if (beat !== hoverBeat) {
+      hoverBeat = beat;
+      hoverBoard.show([f]);
+      (hoverEl.querySelector('.hn-cap') as HTMLElement).textContent = `${f.name ?? ''} · ${stringLabel(beat)}`;
+    }
+    // Sous la note, ou au-dessus si on est en bas de l'écran.
+    const w = hoverEl.offsetWidth;
+    const h = hoverEl.offsetHeight;
+    const nx = r.left + vb.x + vb.w / 2;
+    const below = r.top + sb.y + sb.h + 36;
+    hoverEl.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, nx - w / 2))}px`;
+    hoverEl.style.top = `${below + h < innerHeight - 8 ? below : Math.max(8, r.top + sb.y - h - 40)}px`;
+    clearTimeout(hoverTimer);
+    if (touch) hoverTimer = window.setTimeout(hideHover, 4000);
+  }
+  $('score').addEventListener('mousemove', (e) => showHoverAt(e.clientX, e.clientY, false));
+  $('score').addEventListener('mouseleave', hideHover);
+  $('score').addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse') showHoverAt(e.clientX, e.clientY, true);
+  });
+  $('scroll').addEventListener('scroll', hideHover, { passive: true });
+
   const nextSounding = (beat: alphaTab.model.Beat) => {
     const beats = v.trackBeats;
     for (let i = beats.indexOf(beat) + 1; i < beats.length; i++) if (!beats[i].isRest) return beats[i];
@@ -1826,6 +1931,31 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     prefs.crowdLevel = (e.target as HTMLSelectElement).value as typeof prefs.crowdLevel;
     hype.level = prefs.crowdLevel;
     savePrefs();
+  });
+  document.getElementById('posColBtn')?.addEventListener('click', () => {
+    prefs.positionColors = !prefs.positionColors;
+    savePrefs();
+    $('posColBtn').setAttribute('aria-pressed', String(prefs.positionColors));
+    $('posLegend').hidden = !prefs.positionColors;
+    paintPositions();
+  });
+  document.getElementById('fretBtn')?.addEventListener('click', () => {
+    prefs.violinFrets = !prefs.violinFrets;
+    savePrefs();
+    $('fretBtn').setAttribute('aria-pressed', String(prefs.violinFrets));
+    if (hoverBeat) {
+      const b = hoverBeat;
+      hoverBeat = null;
+      const f = topFingering(b);
+      if (f) hoverBoard?.show([f]);
+    }
+    if (board instanceof Fingerboard) board.redraw();
+  });
+  document.getElementById('hoverNeckBtn')?.addEventListener('click', () => {
+    prefs.hoverNeck = !prefs.hoverNeck;
+    savePrefs();
+    $('hoverNeckBtn').setAttribute('aria-pressed', String(prefs.hoverNeck));
+    hideHover();
   });
   document.getElementById('bowSel')?.addEventListener('change', (e) => {
     prefs.bowing = (e.target as HTMLSelectElement).value as typeof prefs.bowing;

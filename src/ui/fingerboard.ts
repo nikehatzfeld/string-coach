@@ -1,5 +1,6 @@
 import type { Fingering, Instrument } from '../songs/instruments';
 import { midiName } from '../songs/notation';
+import { prefs } from '../state/prefs';
 
 /** Distance au sillet (fraction de la longueur vibrante) d'un demi-ton donné. */
 export function fretPosition(fret: number): number {
@@ -54,6 +55,10 @@ export class Fingerboard {
   private readonly top = 22;
   private readonly gap: number;
   private maxFret = 12;
+  /** Manche à frettes : guitare, ou violon à frettes (réglage) ; le doigt se pose entre deux frettes. */
+  private get fretted(): boolean {
+    return this.inst.id === 'guitar' || (this.inst.id === 'violin' && prefs.violinFrets);
+  }
   private compact = false;
   private current: BoardNote[] = [];
   private next: BoardNote[] = [];
@@ -92,6 +97,11 @@ export class Fingerboard {
     return needed > 12 ? 24 : needed > base ? 12 : base;
   }
 
+  /** Redessine (après un changement de réglage, ex. violon à frettes). */
+  redraw(): void {
+    this.show(this.current, this.next, this.later);
+  }
+
   /** Notes en cours (pleines) et suivantes (contour). */
   /** Note en cours (pleine), suivante (anneau vert) et celle d'après (petit anneau discret). */
   show(current: BoardNote[], next: BoardNote[] = [], later: BoardNote[] = []): void {
@@ -110,7 +120,7 @@ export class Fingerboard {
   /** Abscisse du point où poser le doigt (milieu de case à la guitare, sur la corde au violon). */
   private fingerX(fret: number): number {
     if (fret === 0) return this.left - 24;
-    if (this.inst.id === 'guitar') return (this.x(fret - 1) + this.x(fret)) / 2;
+    if (this.fretted) return (this.x(fret - 1) + this.x(fret)) / 2;
     return this.x(fret);
   }
 
@@ -134,7 +144,7 @@ export class Fingerboard {
     const xEnd = this.x(this.maxFret);
 
     // Touche
-    if (this.inst.id === 'violin') {
+    if (!this.fretted) {
       this.el('path', {
         d: `M${this.left} ${yTop + 6} L${xEnd} ${yTop - 6} L${xEnd} ${yBot + 6} L${this.left} ${yBot - 6} Z`,
         class: 'fb-wood',
@@ -162,7 +172,7 @@ export class Fingerboard {
       }
     }
     // Numéros de case / demi-ton
-    for (const f of this.inst.id === 'violin' ? [2, 4, 5, 7, 12, 24] : [1, 3, 5, 7, 9, 12, 15, 17, 19, 21, 24]) {
+    for (const f of !this.fretted ? [2, 4, 5, 7, 12, 24] : [1, 3, 5, 7, 9, 12, 15, 17, 19, 21, 24]) {
       if (f <= this.maxFret) this.el('text', { x: this.fingerX(f), y: yBot + 14, class: 'fb-num' }, String(f));
     }
     // Sillet

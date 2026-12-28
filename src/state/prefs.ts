@@ -71,6 +71,12 @@ export interface Prefs {
   liveHints: boolean;
   /** Violon : coups d'archet proposés (aucun, détaché ⊓ ∨, liaisons proposées). */
   bowing: 'none' | 'detache' | 'legato';
+  /** Violon à frettes : manche dessiné avec des frettes (doigt entre deux frettes). */
+  violinFrets: boolean;
+  /** Violon : fond de la partition légèrement coloré selon la position (1re, 2e, 3e…). */
+  positionColors: boolean;
+  /** Manche miniature au survol (ou au toucher) d'une note. */
+  hoverNeck: boolean;
   /** Migrations des réglages déjà enregistrés. */
   prefsRev: number;
 }
@@ -113,6 +119,9 @@ const DEFAULTS: Prefs = {
   easyChords: true,
   liveHints: false,
   bowing: 'legato',
+  violinFrets: true,
+  positionColors: true,
+  hoverNeck: true,
   prefsRev: 1,
 };
 
