@@ -1,3 +1,4 @@
+import { prefs } from '../state/prefs';
 import type { GameNote } from './judge';
 import type { Judgment } from './scoring';
 
@@ -93,7 +94,8 @@ export class Highway {
   feedback(note: GameNote, j: Judgment, deltaMs?: number): void {
     const now = performance.now();
     const when = j === 'good' && deltaMs !== undefined ? (deltaMs < 0 ? ' tôt' : ' tard') : '';
-    this.popups.push({ lane: note.lane, text: LABEL[j] + when, color: LABEL_COLOR[j], born: now });
+    // Remarques écrites seulement sur demande (le micro se trompe parfois) ; sinon un simple éclair de couleur.
+    if (prefs.liveHints) this.popups.push({ lane: note.lane, text: LABEL[j] + when, color: LABEL_COLOR[j], born: now });
     if (j !== 'miss') this.flashes.push({ lane: note.lane, born: now, color: LANE_COLORS[note.lane % LANE_COLORS.length] });
   }
 

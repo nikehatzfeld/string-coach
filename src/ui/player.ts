@@ -42,7 +42,8 @@ import { chordDiagram } from './chord-diagram';
 import { Fingerboard, suggestedFinger, type BoardNote } from './fingerboard';
 import { ScoreView, type ViewMode } from './score-view';
 import { byId as $, esc, on } from './dom';
-import { showResults, toast } from './results';
+import { showResults, showSummary, toast } from './results';
+import { stopSummary } from '../academy/stop-summary';
 import { isMetronomeRunning, setSuggestedTempo, startMetronome, stopMetronome } from './metronome';
 import { startVoice, stopVoice, voiceSupported, type VoiceCommand } from './voice';
 
@@ -176,6 +177,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       <select id="repeat" class="no-live more" aria-label="Répétitions" title="Répéter l'exercice">
         ${[1, 3, 5, 10, 0].map((r) => `<option value="${r}" ${prefs.repeat === r ? 'selected' : ''}>${r === 0 ? '🔁 ∞' : r === 1 ? '🔁 1 fois' : `🔁 ${r} fois`}</option>`).join('')}
       </select>
+      <button id="hintsBtn" class="more" aria-pressed="${prefs.liveHints}" title="Remarques pendant le jeu (justesse, tôt / tard). Coupées par défaut : le micro se trompe parfois ; un bilan court s'affiche à chaque Stop">💬 Remarques en direct</button>
       ${inst.id === 'guitar' ? `<button id="easyBtn" class="more" aria-pressed="${prefs.easyChords}" title="Accords faciles pour débuter : sans barré, 2-3 doigts, près du sillet (la forme peut être un renversement ou une 7e proche)">🖐 Accords faciles</button>` : ''}
       <button id="ksBtn" class="more" aria-pressed="${prefs.keySignatures}" title="Armure à la clé, ou dièses et bémols écrits devant chaque note">Armure</button>
       ${rapFlow ? '<span class="muted" title="Pour le rap, le jeu et le pas à pas jugent le placement des syllabes, pas la hauteur">🎤 Rap : seul le placement compte</span>' : ''}
@@ -539,7 +541,8 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     if (!b) return;
     const orig = !!instru && !instruBlocked;
     const m = soundMix();
-    b.textContent = m === 'instru' ? '🔊 Musique originale' : m === 'notes' ? '🔊 Notes' : orig ? '🔊 Original + notes' : '🔊 Notes + accomp.';
+    b.textContent = m === 'instru' ? '🔊 Original' : m === 'notes' ? '🔊 Notes' : '🔊 Les 2';
+    b.title = `Son : ${m === 'instru' ? 'musique originale seule' : m === 'notes' ? 'notes seules' : orig ? 'musique originale + notes' : 'notes + accompagnement'} — touche pour changer`;
     b.toggleAttribute('disabled', !orig && !backingTracks().length);
   };
   const applyBacking = () => {
@@ -901,6 +904,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     const heard = document.getElementById(mode === 'game' ? 'gHeard' : 'sHeard');
     if (lvl) lvl.style.width = `${Math.round(r.level * 100)}%`;
     if (!heard) return;
+    heard.hidden = !prefs.liveHints;
     if (r.rawFreq > 0) {
       const m = freqToMidiFloat(r.rawFreq, prefs.a4);
       const near = Math.round(m);
@@ -1148,10 +1152,10 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
         setVerdict('↺', '');
         break;
       case 'too-low':
-        setVerdict(`${heard} ♭ ↑`, 'bad');
+        setVerdict(prefs.liveHints ? `${heard} ♭ ↑` : '…', prefs.liveHints ? 'bad' : '');
         break;
       case 'too-high':
-        setVerdict(`${heard} ♯ ↓`, 'bad');
+        setVerdict(prefs.liveHints ? `${heard} ♯ ↓` : '…', prefs.liveHints ? 'bad' : '');
         break;
       case 'holding':
         if (u.cents !== null) holdCents.push(u.cents);
@@ -1176,7 +1180,11 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   }
 
   $('micBtn').addEventListener('click', async () => {
-    if (mic) return stopMic();
+    if (mic) {
+      stopMic();
+      showSummary(stopSummary(noteLog, { instrument: inst.id }));
+      return;
+    }
     if (!trainer) setupTrainer();
     $('micBtn').textContent = '⏳ Micro';
     setVerdict('🎤 …', '');
@@ -1469,6 +1477,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
           const cents = waitCents / waitFrames;
           const j: Judgment = Math.abs(cents) <= 15 ? 'perfect' : 'good';
           n.judged = j;
+          noteLog.push({ midi: n.midi, cents: Math.round(cents), bar: n.bar });
           gameKeeper.register(j);
           hype.hit(j, cents);
           highway!.feedback(n, j);
@@ -1478,6 +1487,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
         return !!n.judged;
       }, `⏸ ${n.name ?? n.label}${inst.kind === 'strings' && n.name ? ` · ${n.label}` : ''}`, () => {
         n.judged = 'miss';
+        noteLog.push({ midi: n.midi, cents: null, miss: true, bar: n.bar });
         gameKeeper.register('miss');
         highway!.feedback(n, 'miss');
         updateGameHud();
@@ -1732,7 +1742,10 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   });
   $('gStart').addEventListener('click', () => startGame());
   $('gStop').addEventListener('click', () => {
+    const log = [...noteLog];
+    const combo = gameKeeper?.maxCombo ?? 0;
     stopGame(false);
+    showSummary(stopSummary(log, { instrument: inst.id, maxCombo: combo }));
     setupGame();
   });
   app.querySelectorAll<HTMLButtonElement>('[data-gpart]').forEach((b) =>
@@ -1795,6 +1808,11 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     prefs.crowdLevel = (e.target as HTMLSelectElement).value as typeof prefs.crowdLevel;
     hype.level = prefs.crowdLevel;
     savePrefs();
+  });
+  $('hintsBtn').addEventListener('click', () => {
+    prefs.liveHints = !prefs.liveHints;
+    savePrefs();
+    $('hintsBtn').setAttribute('aria-pressed', String(prefs.liveHints));
   });
   document.getElementById('easyBtn')?.addEventListener('click', () => {
     prefs.easyChords = !prefs.easyChords;
@@ -1927,6 +1945,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       counts: k.counts,
       analysis,
       recordingUrl,
+      summary: stopSummary(noteLog, { instrument: inst.id, maxCombo: k.maxCombo }),
       outcome,
       xpTotal: progress.xp,
     });
@@ -2002,7 +2021,8 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   function flash(j: Judgment, name?: string) {
     const el = document.getElementById('gFlash');
     if (!el || prefs.gameView !== 'score') return;
-    el.textContent = j === 'perfect' ? `Parfait ! ${name ?? ''}` : j === 'good' ? `Bien ${name ?? ''}` : j === 'miss' ? `Raté ${name ?? ''}` : '';
+    if (j === 'miss' && !prefs.liveHints) return;
+    el.textContent = !prefs.liveHints ? '✔' : j === 'perfect' ? `✔✔ ${name ?? ''}` : j === 'good' ? `✔ ${name ?? ''}` : j === 'miss' ? `✖ ${name ?? ''}` : '';
     el.className = `g-flash show ${j}`;
     clearTimeout(flashTimer);
     flashTimer = window.setTimeout(() => (el.className = 'g-flash'), 600);

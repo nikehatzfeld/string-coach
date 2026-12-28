@@ -176,6 +176,8 @@ export function songMidiRange(bars: ParsedBar[]): [number, number] {
 }
 
 /** Convertit un morceau de la bibliothèque en alphaTex pour un instrument. */
+const prefsKs = (song: Song, opts: { keySignature?: boolean }) => !!song.key && opts.keySignature !== false;
+
 export function songToAlphaTex(song: Song, inst: Instrument, opts: { backing?: boolean; keySignature?: boolean } = {}): string {
   if (song.tex && inst.id === 'guitar') return song.tex;
   if (inst.kind !== 'strings') return melodicToAlphaTex(song, inst, opts);
@@ -278,16 +280,49 @@ export function songToAlphaTex(song: Song, inst: Instrument, opts: { backing?: b
     }
     toks.push(row);
   }
+  // Violon : altérations toujours écrites près de la note (♯/♭ sur chaque note altérée, ♮ de rappel quand la
+  // même note était altérée plus tôt dans la mesure ou dans la mesure d'avant, ou par l'armure).
+  const accOf = new Map<Tok, string>();
+  if (inst.id === 'violin') {
+    const LETTER_SHARP = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
+    const LETTER_FLAT = [0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6];
+    const KS_SHARPS: Record<string, number> = { cmajor: 0, aminor: 0, gmajor: 1, eminor: 1, dmajor: 2, bminor: 2, amajor: 3, fsharpminor: 3, emajor: 4, csharpminor: 4, fmajor: -1, dminor: -1, bflatmajor: -2, gminor: -2, eflatmajor: -3, cminor: -3 };
+    const ORDER_SHARP = [3, 0, 4, 1, 5, 2, 6]; // Fa Do Sol Ré La Mi Si
+    const ORDER_FLAT = [6, 2, 5, 1, 4, 0, 3]; // Si Mi La Ré Sol Do Fa
+    let kk = (song.key ?? '').toLowerCase().replace(/\s/g, '').replace(/[#♯]/, 'sharp').replace(/^([a-g])b/, '$1flat');
+    if (/^[a-g](sharp|flat)?$/.test(kk)) kk += 'major';
+    const n = prefsKs(song, opts) ? KS_SHARPS[kk] ?? 0 : 0;
+    const keyAltered = new Set(n > 0 ? ORDER_SHARP.slice(0, n) : ORDER_FLAT.slice(0, -n));
+    const lastAlt = new Map<number, number>();
+    toks.forEach((row, bi) => {
+      for (const t of row) {
+        if (!t.p) continue;
+        const pc = ((t.p.midi % 12) + 12) % 12;
+        const black = [1, 3, 6, 8, 10].includes(pc);
+        const letter = (t.ev.flat ? LETTER_FLAT : LETTER_SHARP)[pc];
+        if (black) {
+          accOf.set(t, t.ev.flat ? 'b' : '#');
+          lastAlt.set(letter, bi);
+        } else {
+          const la = lastAlt.get(letter);
+          if (keyAltered.has(letter) || (la !== undefined && bi - la <= 1)) accOf.set(t, 'n');
+          lastAlt.delete(letter);
+        }
+      }
+    });
+  }
   const body = toks
     .map((row) =>
       row
-        .map(({ ev, effects, p, string }) => {
+        .map((tok) => {
+          const { ev, effects, p, string } = tok;
           const dur = DUR_TEX[ev.duration];
           const fx = effects.length ? `{${effects.join(' ')}}` : '';
           if (ev.kind === 'rest') return `r.${dur}${fx}`;
           if (ev.kind === 'tie') return `-.${string}.${dur}${fx}`;
           // Guitare : la tablature donne la case, pas de numéros de doigts en plus (illisible).
-          const lf = p!.finger > 0 && inst.id !== 'guitar' ? `{lf ${p!.finger + 1}}` : '';
+          const noteFx = [...(p!.finger > 0 && inst.id !== 'guitar' ? [`lf ${p!.finger + 1}`] : []), ...(accOf.has(tok) ? [`acc ${accOf.get(tok)}`] : [])];
+          const lf = noteFx.length ? `{${noteFx.join(' ')}}` : '';
           return `${p!.fret}.${p!.string}${lf}.${dur}${fx}`;
         })
         .join(' '),

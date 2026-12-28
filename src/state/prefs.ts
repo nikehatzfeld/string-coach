@@ -67,6 +67,8 @@ export interface Prefs {
   gameMusicVol: number;
   /** Guitare : accords faciles pour débutants (sans barré, 2-3 doigts, près du sillet). */
   easyChords: boolean;
+  /** Remarques en direct pendant le jeu (justesse, tôt/tard…) ; sinon bilan à l'arrêt seulement. */
+  liveHints: boolean;
   /** Migrations des réglages déjà enregistrés. */
   prefsRev: number;
 }
@@ -107,6 +109,7 @@ const DEFAULTS: Prefs = {
   micGate: 0.3,
   gameMusicVol: 0.7,
   easyChords: true,
+  liveHints: false,
   prefsRev: 1,
 };
 

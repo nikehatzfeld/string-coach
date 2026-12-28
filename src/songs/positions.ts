@@ -93,7 +93,24 @@ export function placeMelody(midis: number[], inst: Instrument, opts: PlaceOption
   return placeMelodyAuto(midis, inst, opts.maxPosition);
 }
 
+/** Toutes les façons de jouer une note dans une position (une par corde). */
+function placeAllIn(midi: number, position: number, inst: Instrument): Placed[] {
+  const out: Placed[] = [];
+  inst.tuning.forEach((open, i) => {
+    const fret = midi - open;
+    if (fret < 0) return;
+    const finger = fingerFor(fret, position, inst);
+    if (finger !== null) out.push({ midi, string: i + 1, fret, finger, position });
+  });
+  return out;
+}
+
+/** Violon : changer de corde coûte (par corde franchie) ; 4e doigt à la place d'une corde à vide, un peu. */
+const CROSS_COST = 1.1;
+const FOURTH_INSTEAD_OF_OPEN = 1.2;
+
 function placeMelodyAuto(midis: number[], inst: Instrument, maxPosition?: number): Placed[] {
+  if (inst.id === 'violin' && inst.tuning.length > 1) return placeViolin(midis, inst, maxPosition);
   const positions = positionsOf(inst).filter((p) => !maxPosition || p <= maxPosition);
   const INF = Number.POSITIVE_INFINITY;
   const options = midis.map((m) => positions.map((p) => placeIn(m, p, inst)));
@@ -158,6 +175,75 @@ function placeMelodyAuto(midis: number[], inst: Instrument, maxPosition?: number
     if (!fallback) throw new Error(`Note ${midi} trop grave pour ${inst.label}`);
     return fallback;
   });
+}
+
+/**
+ * Violon : programmation dynamique sur (position, corde). Comme pour la guitare on reste bas et on démanche
+ * peu, mais on évite aussi les changements de corde inutiles : une note isolée sur la corde voisine se joue
+ * au 4e doigt sur la même corde (ex. Mi au 4e doigt sur la corde de La au milieu d'une phrase sur La).
+ */
+function placeViolin(midis: number[], inst: Instrument, maxPosition?: number): Placed[] {
+  if (!midis.length) return [];
+  const positions = positionsOf(inst).filter((p) => !maxPosition || p <= maxPosition);
+  const opens = new Set(inst.tuning);
+  const cands = midis.map((m) => {
+    const all = positions.flatMap((p) => placeAllIn(m, p, inst));
+    // Corde à vide : une seule fois (la position n'a pas de sens).
+    const seen = new Set<string>();
+    const uniq = all.filter((o) => {
+      const k = o.finger === 0 ? `o${o.string}` : `${o.string}.${o.fret}.${o.position}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+    if (uniq.length) return uniq;
+    // Hors de portée : case la plus basse.
+    let fb: Placed | null = null;
+    inst.tuning.forEach((open, s) => {
+      const fret = m - open;
+      if (fret >= 0 && (!fb || fret < fb.fret)) fb = { midi: m, string: s + 1, fret, finger: 4, position: positions[positions.length - 1] };
+    });
+    if (!fb) throw new Error(`Note ${m} trop grave pour ${inst.label}`);
+    return [fb as Placed];
+  });
+  const noteCost = (o: Placed) =>
+    o.finger === 0 ? 0 : (o.position - 1) * HEIGHT_COST + (isExtension(o, inst) ? EXTENSION_COST : 0) + (opens.has(o.midi) ? FOURTH_INSTEAD_OF_OPEN : 0);
+  const trans = (a: Placed, b: Placed) => {
+    let c = Math.abs(a.string - b.string) * CROSS_COST;
+    if (a.finger > 0 && b.finger > 0 && a.finger === b.finger && (a.fret !== b.fret || a.string !== b.string) && a.fret !== b.fret) c += SLIDE_COST;
+    // Position de la main : une corde à vide ne la change pas.
+    if (b.finger > 0 && a.finger > 0 && a.position !== b.position) c += SHIFT_COST + Math.abs(a.position - b.position) * SHIFT_DISTANCE_COST;
+    return c;
+  };
+  // État : candidat courant + dernière position de main (les cordes à vide la gardent).
+  type St = { cost: number; hand: number; back: number };
+  let layer: St[] = cands[0].map((o) => ({ cost: noteCost(o), hand: o.finger === 0 ? 1 : o.position, back: -1 }));
+  const layers: St[][] = [layer];
+  for (let i = 1; i < midis.length; i++) {
+    const prevC = cands[i - 1];
+    layer = cands[i].map((o) => {
+      let best: St = { cost: Number.POSITIVE_INFINITY, hand: 1, back: 0 };
+      prevC.forEach((po, k) => {
+        const st = layers[i - 1][k];
+        let c = st.cost + trans(po, o);
+        // Retour sur une note doigtée après une corde à vide : démanché depuis la main d'avant (moins cher).
+        if (po.finger === 0 && o.finger > 0 && st.hand !== o.position) c += OPEN_SHIFT_COST + Math.abs(st.hand - o.position) * SHIFT_DISTANCE_COST;
+        if (c < best.cost) best = { cost: c, hand: o.finger === 0 ? st.hand : o.position, back: k };
+      });
+      best.cost += noteCost(o);
+      return best;
+    });
+    layers.push(layer);
+  }
+  let j = 0;
+  layer.forEach((st, k) => st.cost < layer[j].cost && (j = k));
+  const out: Placed[] = new Array(midis.length);
+  for (let i = midis.length - 1; i >= 0; i--) {
+    const o = cands[i][j];
+    out[i] = o.finger === 0 ? { ...o, position: layers[i][j].hand } : o;
+    j = layers[i][j].back;
+  }
+  return out;
 }
 
 /**
