@@ -301,20 +301,30 @@ export function songToAlphaTex(song: Song, inst: Instrument, opts: { backing?: b
     const n = prefsKs(song, opts) ? KS_SHARPS[kk] ?? 0 : 0;
     const keyAltered = new Set(n > 0 ? ORDER_SHARP.slice(0, n) : ORDER_FLAT.slice(0, -n));
     const lastAlt = new Map<number, number>();
+    // Note liée : même orthographe que la note d'origine (Mi♭ lié reste Mi♭, pas Ré♯).
+    let prevFlat = false;
+    let prevAcc: string | undefined;
     toks.forEach((row, bi) => {
       for (const t of row) {
+        if (t.ev.kind === 'tie' && !t.p) {
+          if (prevAcc === 'b' || prevAcc === '#') accOf.set(t, prevAcc);
+          continue;
+        }
         if (!t.p) continue;
+        const flat = t.ev.kind === 'tie' ? prevFlat : !!t.ev.flat;
+        if (t.ev.kind !== 'tie') prevFlat = flat;
         const pc = ((t.p.midi % 12) + 12) % 12;
         const black = [1, 3, 6, 8, 10].includes(pc);
-        const letter = (t.ev.flat ? LETTER_FLAT : LETTER_SHARP)[pc];
+        const letter = (flat ? LETTER_FLAT : LETTER_SHARP)[pc];
         if (black) {
-          accOf.set(t, t.ev.flat ? 'b' : '#');
+          accOf.set(t, flat ? 'b' : '#');
           lastAlt.set(letter, bi);
         } else {
           const la = lastAlt.get(letter);
           if (keyAltered.has(letter) || (la !== undefined && bi - la <= 1)) accOf.set(t, 'n');
           lastAlt.delete(letter);
         }
+        prevAcc = accOf.get(t);
       }
     });
   }
@@ -351,7 +361,7 @@ export function songToAlphaTex(song: Song, inst: Instrument, opts: { backing?: b
           const dur = DUR_TEX[ev.duration];
           const fx = effects.length ? `{${effects.join(' ')}}` : '';
           if (ev.kind === 'rest') return `r.${dur}${fx}`;
-          if (ev.kind === 'tie') return `-.${string}.${dur}${fx}`;
+          if (ev.kind === 'tie') return `-.${string}${accOf.has(tok) ? `{acc ${accOf.get(tok)}}` : ''}.${dur}${fx}`;
           // Guitare : la tablature donne la case, pas de numéros de doigts en plus (illisible).
           const bow = bowOf.get(tok);
           const slurs = [bow?.slurStart, bow?.slurEnd].filter(Boolean).map((id) => `slur ${id}`);

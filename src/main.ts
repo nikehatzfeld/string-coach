@@ -19,26 +19,13 @@ import { mountMetronome } from './ui/metronome';
 import { mountTuner } from './ui/tuner';
 import { setEasyChords } from './songs/chords';
 import { prefs as appPrefs } from './state/prefs';
+import { clearReloadFlag, reloadOnce } from './state/reload';
 
-// Après une mise à jour du site, une page restée ouverte peut demander des fichiers qui n'existent plus :
-// on recharge une fois pour prendre la nouvelle version (au lieu d'une erreur « Failed to fetch module »).
+// Après une mise à jour du site : fichier introuvable → un rechargement (voir state/reload.ts).
 addEventListener('vite:preloadError', (e) => {
-  try {
-    if (sessionStorage.getItem('string-coach:reloaded')) return;
-    sessionStorage.setItem('string-coach:reloaded', '1');
-  } catch {
-    /* ignore */
-  }
-  e.preventDefault();
-  location.reload();
+  if (reloadOnce()) e.preventDefault();
 });
-setTimeout(() => {
-  try {
-    sessionStorage.removeItem('string-coach:reloaded');
-  } catch {
-    /* ignore */
-  }
-}, 30000);
+clearReloadFlag();
 
 // iPhone : jouer le son même quand le bouton silencieux est activé (Safari 16.4+).
 try {
