@@ -19,6 +19,8 @@ function forcedAccidentals(): Plugin {
       const PICK = `effect: pickStrokeEffectInfo,\n\t\t\t\tmode: 0,\n\t\t\t\tshouldCreate: (staff) => !staff.showTablature`;
       return code
         .replace(SIG, `${SIG}\n\t\tif (!quarterBend && accidentalMode >= 2 && accidentalMode !== 4 && accidentalMode !== 6) return ModelUtils.accidentalOffsetToType(spelling.accidentalOffset);`)
+        // 4e doigt en extension : le violon n'utilise jamais le pouce ; « lf 1 » (pouce) est dessiné « 4+ ».
+        .replace('const info = new FingeringInfo(steps, [symbol]);', 'const info = new FingeringInfo(steps, symbol === 60696 ? [60692, 58931] : [symbol]);')
         .replace(PICK, `effect: pickStrokeEffectInfo,\n\t\t\t\tmode: 0,\n\t\t\t\tshouldCreate: () => true`);
     },
   };

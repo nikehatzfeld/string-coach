@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as alphaTab from '@coderline/alphatab';
 import { INSTRUMENTS } from '../src/songs/instruments';
-import { fingerFor, placeMelody, solfege } from '../src/songs/positions';
+import { fingerFor, fingerLabel, placeMelody, solfege } from '../src/songs/positions';
 import { songToAlphaTex } from '../src/songs/alphatex';
 import { LIBRARY } from '../src/songs/library';
 
@@ -61,10 +61,14 @@ describe('affichage', () => {
             if (n.isTieDestination) continue;
             // Guitare : la tablature suffit, pas de numéros de doigts.
             if (n.fret === 0 || inst.id === 'guitar') expect(n.leftHandFinger).toBeLessThan(1);
-            else expect([1, 2, 3, 4], `${song.id} ${inst.id}`).toContain(n.leftHandFinger);
+            else expect([0, 1, 2, 3, 4], `${song.id} ${inst.id}`).toContain(n.leftHandFinger); // 0 (pouce) = 4e doigt en extension « 4+ »
           }
         }
       }
     }
+  });
+  it('4e doigt en extension affiché « 4+ »', () => {
+    const p = { midi: 77, string: 2, fret: 8, finger: 4, position: 1 }; // Fa5 sur la corde de La en 1re position
+    expect(fingerLabel(p, V)).toBe('4+');
   });
 });
