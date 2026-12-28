@@ -37,14 +37,14 @@ import { chartFromSong } from '../courses/chords-content';
 import { bothToAlphaTex, chordChanges, chordsToAlphaTex, strumPattern } from '../songs/guitar-tex';
 import { ChordJudge, type ChordEvent } from '../game/chord-judge';
 import { ChordListener, chordHeardLoosely, matchChord } from '../practice/chord-detector';
-import { chordNameFr } from '../songs/chords';
+import { chordNameFr, setEasyChords } from '../songs/chords';
 import { chordDiagram } from './chord-diagram';
 import { Fingerboard, suggestedFinger, type BoardNote } from './fingerboard';
 import { ScoreView, type ViewMode } from './score-view';
 import { byId as $, esc, on } from './dom';
 import { showResults, toast } from './results';
 import { isMetronomeRunning, setSuggestedTempo, startMetronome, stopMetronome } from './metronome';
-import { startVoice, stopVoice, type VoiceCommand } from './voice';
+import { startVoice, stopVoice, voiceSupported, type VoiceCommand } from './voice';
 
 export type Source =
   | { kind: 'library'; song: Song }
@@ -56,7 +56,6 @@ export function sourceId(s: Source): string {
   return s.kind === 'library' ? s.song.id : `${s.origin}:${s.id}`;
 }
 
-const ATTACK: Record<string, string> = { violin: 'nouveau coup d’archet', guitar: 'repince la corde', recorder: 'nouveau coup de langue « tu »', voice: 'nouvelle syllabe' };
 
 let cleanup: (() => void) | null = null;
 
@@ -120,7 +119,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
         <button data-mode="game" title="Jeu façon Guitar Hero et play-along">🎮<span class="ml"> Jeu</span></button>
       </div>
     <div class="toolbar">
-      ${gChords ? `<div class="seg gview no-game" role="group" aria-label="Tablature"><button data-gtab="notes" aria-pressed="${gView() === 'notes'}" title="La mélodie, note par note (corde et case)">🎵 Notes</button><button data-gtab="chords" aria-pressed="${gView() === 'chords'}" title="Les accords à gratter (↓ ↑)">🎸 Accords</button><button data-gtab="both" aria-pressed="${gView() === 'both'}" title="La mélodie et les accords l'une sous l'autre">Les deux</button></div>` : ''}
+      ${gChords ? `<div class="seg gview no-game" role="group" aria-label="Que jouer"><button data-gtab="notes" aria-pressed="${gView() === 'notes'}" title="La mélodie, note par note (corde et case)">🎼 Mélodie</button><button data-gtab="chords" aria-pressed="${gView() === 'chords'}" title="Les accords à gratter (↓ ↑)">🎸 Accords</button><button data-gtab="both" aria-pressed="${gView() === 'both'}" title="La mélodie et les accords l'une sous l'autre">🎼+🎸</button></div>` : ''}
       <button id="play" class="primary only-live" disabled>▶ Lecture</button>
       <button id="stop" class="only-live" disabled aria-label="Stop">■</button>
       <div class="bpm" role="group" aria-label="Tempo">
@@ -150,13 +149,14 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
  ${inst.id === 'guitar' && source.kind === 'library' && chartFromSong(source.song) ? '<button id="chordsBtn" class="more" title="S’entraîner aux accords du morceau au micro (grattage, capo)">🎤 Entraînement accords</button>' : ''}
       ${source.kind === 'library' ? `<button id="todoBtn" class="more" aria-pressed="${inTodo(source.song.id)}" title="Ajouter au registre « À faire » de l’accueil">📋 À faire</button>` : ''}
       <button id="tunerBtn" title="Accordeur" aria-label="Accordeur">🎚</button>
-      <button id="voiceBtn" aria-pressed="false" title="Commandes vocales : « joue », « pause », « reprends », « stop », « recommence », « boucle », « plus vite », « moins vite »" aria-label="Commandes vocales">🗣</button>
+      <button id="voiceBtn" class="voice-btn" aria-pressed="false" ${voiceSupported() ? '' : 'disabled'} title="${voiceSupported() ? 'Commandes vocales : touche pour activer, puis dis « joue », « pause », « reprends », « stop », « recommence », « boucle », « plus vite », « moins vite », « tempo 80 », « partie 2 »' : 'Commandes vocales indisponibles dans ce navigateur (Chrome, Edge ou Safari)'}" aria-label="Commandes vocales">🗣 Voix</button>
       <button id="moreBtn" class="ghost more-btn" aria-expanded="false" aria-label="Plus de réglages">⚙</button>
       <button id="loop" class="only-live" aria-pressed="false" title="Écouter en boucle (le morceau ou le passage choisi)" aria-label="En boucle">🔁</button>
       <button id="metro" class="only-live more" aria-pressed="false">Métronome</button>
       <button id="countin" class="only-live more" aria-pressed="false">Décompte</button>
       ${personal ? `<span id="musicInfo" class="music-info">${source.kind === 'library' && source.song.audio ? '⏳ Instru…' : '🔇 Pas d’instru enregistrée pour ce morceau : retranscris-le depuis le mp3 (stéréo) pour avoir la musique.'}</span>` : ''}
-      <button id="backing" class="${personal ? '' : 'more'}" aria-pressed="${prefs.backing}" hidden title="Fond musical : accords, basse et batterie">🎶 Accompagnement</button>
+      <button id="sndBtn" class="snd-btn" title="Ce que tu entends, en écoute comme en jeu : touche pour changer (musique originale / notes / les deux)">🔊 …</button>
+      <button id="backing" class="more" aria-pressed="${prefs.backing}" hidden title="Fond musical : accords, basse et batterie">🎶 Accompagnement</button>
       ${versionable ? `<select id="verSel" title="Version du morceau : sans démanché, ou jusqu’en 3e position (transposée si besoin)${versionNote ? ` · ${versionNote}` : ''}" aria-label="Version">
         <option value="auto" ${prefs.violinVersion === 'auto' ? 'selected' : ''}>🎻 Version auto (selon mon niveau)</option>
         <option value="orig" ${prefs.violinVersion === 'orig' ? 'selected' : ''}>Version originale</option>
@@ -176,6 +176,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       <select id="repeat" class="no-live more" aria-label="Répétitions" title="Répéter l'exercice">
         ${[1, 3, 5, 10, 0].map((r) => `<option value="${r}" ${prefs.repeat === r ? 'selected' : ''}>${r === 0 ? '🔁 ∞' : r === 1 ? '🔁 1 fois' : `🔁 ${r} fois`}</option>`).join('')}
       </select>
+      ${inst.id === 'guitar' ? `<button id="easyBtn" class="more" aria-pressed="${prefs.easyChords}" title="Accords faciles pour débuter : sans barré, 2-3 doigts, près du sillet (la forme peut être un renversement ou une 7e proche)">🖐 Accords faciles</button>` : ''}
       <button id="ksBtn" class="more" aria-pressed="${prefs.keySignatures}" title="Armure à la clé, ou dièses et bémols écrits devant chaque note">Armure</button>
       ${rapFlow ? '<span class="muted" title="Pour le rap, le jeu et le pas à pas jugent le placement des syllabes, pas la hauteur">🎤 Rap : seul le placement compte</span>' : ''}
       <label class="no-live ${inst.kind === 'voice' ? '' : 'more'}" ${rapFlow ? 'style="display:none"' : ''} title="Justesse demandée">Justesse <input id="tol" type="range" min="10" max="100" step="5" value="${inst.kind === 'voice' ? prefs.voiceTolerance : prefs.tolerance}" /> <output id="tolOut">±${inst.kind === 'voice' ? prefs.voiceTolerance : prefs.tolerance} cents</output></label>
@@ -213,7 +214,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       </div>
       <div class="tuner" aria-live="polite">
         <div class="bar"><div class="zone"></div><div id="needle" class="needle" hidden></div></div>
-        <div class="tuner-line"><span id="verdict" class="verdict">Clique ▶ Commencer</span><span id="progress" class="muted"></span><span id="sCombo"></span><span id="sScore" class="muted">0 pt</span></div>
+        <div class="tuner-line"><span id="verdict" class="verdict">▶</span><span id="progress" class="muted"></span><span id="sCombo"></span><span id="sScore" class="muted">0 pt</span></div>
       </div>
       <div class="step-actions">
         <button id="micBtn" class="primary">▶ Commencer</button>
@@ -248,14 +249,14 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
         <button id="gStart" class="primary big">▶ Jouer</button>
         <button id="gStop" hidden>■ Arrêter</button>
         <button id="gCrowd" aria-pressed="${prefs.crowd}" title="Public : acclamations et scène qui s'allument quand tu joues juste">👏 Public</button>
-        <button id="gGuide" aria-pressed="${prefs.guide}" title="Joue la mélodie pendant que tu joues. Coupe-le avec des haut-parleurs : le micro l'entendrait.">🎵 Guide audio</button>
+        <button id="gGuide" hidden aria-pressed="${prefs.guide}" title="Joue la mélodie pendant que tu joues. Coupe-le avec des haut-parleurs : le micro l'entendrait.">🎵 Guide audio</button>
         <div class="mic-meter" title="Niveau du micro"><span class="lvl" id="gLvl"></span></div>
         <span id="gHeard" class="heard muted">—</span>
         <label title="Retard du micro à compenser (augmente-le si tes notes à l'heure sont jugées « en retard »)">🎮 Latence <input id="gLat" type="range" min="0" max="250" step="10" value="${prefs.latencyMs}" /> <output id="gLatOut">${prefs.latencyMs} ms</output></label>
       </div>
     </section>
     ${gChords && source.kind === 'library' ? `<div class="chord-strip no-game">
-      <div class="cs-list">${[...new Set(chordChanges(source.song).map((c) => c.name))].map((c) => chordDiagram(c, { size: 'md' })).join('')}</div>
+      <div class="cs-list" id="csList">${[...new Set(chordChanges(source.song).map((c) => c.name))].map((c) => chordDiagram(c, { size: 'md' })).join('')}</div>
       <p class="cs-legend"><b>×</b> ne pas jouer · <b>○</b> à vide · <b>1 2 3</b> doigts · <b>↓ ↑</b> sens du grattage · tablature : 6 lignes = 6 cordes (la plus fine en haut), le chiffre = la case</p>
     </div>` : ''}
     <div id="scroll" class="score-scroll no-game"><div id="score"></div></div>
@@ -500,7 +501,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     savePrefs();
     if (baseSong) openPlayer(app, { kind: 'library', song: baseSong }, onExit, mode);
   });
-  const rapVoiceOn = () => mode === 'live' || (mode === 'game' && gameRunning && prefs.guide);
+  const rapVoiceOn = () => mode === 'live' || (mode === 'game' && gameRunning && soundMix() !== 'instru');
   if (rapVoice) {
     api.playerPositionChanged.on((e) => rapVoice.update(e.currentTick, api.playerState === 1 && rapVoiceOn(), api.playbackSpeed));
     api.playerStateChanged.on((e) => e.state !== 1 && rapVoice.stop());
@@ -525,16 +526,31 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   const muteRapMelody = () => {
     if (rapVoice && api.score?.tracks[0]) api.changeTrackMute([api.score.tracks[0]], true);
   };
+  /** Son choisi (bouton 🔊) : « instru » = musique originale seule, « notes » = mélodie seule, « both ». */
+  const soundMix = (): 'instru' | 'notes' | 'both' => {
+    const orig = !!instru && !instruBlocked;
+    if (!orig && !backingTracks().length) return 'notes';
+    // « Musique seule » ne vaut que pour une vraie instru : un accompagnement généré sans la mélodie n'aide pas.
+    if (prefs.listenMix === 'instru' && !orig) return 'both';
+    return prefs.listenMix;
+  };
+  const showSnd = () => {
+    const b = document.getElementById('sndBtn');
+    if (!b) return;
+    const orig = !!instru && !instruBlocked;
+    const m = soundMix();
+    b.textContent = m === 'instru' ? '🔊 Musique originale' : m === 'notes' ? '🔊 Notes' : orig ? '🔊 Original + notes' : '🔊 Notes + accomp.';
+    b.toggleAttribute('disabled', !orig && !backingTracks().length);
+  };
   const applyBacking = () => {
     muteRapMelody();
     const t = backingTracks();
     const orig = !!instru && !instruBlocked;
     const hasMusic = orig || t.length > 0;
     // Écoute : musique originale seule, notes seules, ou les deux (jamais imposé : sans fond musical, on entend les notes).
-    const listening = mode === 'live';
-    // « Musique seule » ne vaut que pour une vraie instru : un accompagnement généré sans la mélodie n'aide pas.
-    const mix = listening && hasMusic && prefs.backing ? (prefs.listenMix === 'instru' && !orig ? 'both' : prefs.listenMix) : 'both';
-    const musicOn = prefs.backing && mix !== 'notes';
+    const mix = soundMix();
+    showSnd();
+    const musicOn = hasMusic && mix !== 'notes';
     if (!gameRunning) {
       const mel = api.score?.tracks[Number(trackSel.value) || 0];
       if (mel && !rapVoice) api.changeTrackMute([mel], mix === 'instru');
@@ -550,12 +566,11 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     }
     if (!t.length) return;
     // Plus fort quand rien d'autre ne joue (rap, ou jeu sans guide) : c'est la musique qu'on accompagne.
-    api.changeTrackVolume(t, (rapVoice || (mode === 'game' && !prefs.guide) ? 0.6 : BACKING_VOLUME) * vol);
+    api.changeTrackVolume(t, (rapVoice || (mode === 'game' && soundMix() === 'instru') ? 0.6 : BACKING_VOLUME) * vol);
     api.changeTrackMute(t, !musicOn);
   };
   api.playerReady.on(applyBacking);
   api.scoreLoaded.on((score) => {
-    if (source.kind === 'library' && score.tracks.length > 1) $('backing').hidden = false;
     if (source.kind === 'file' && score.tracks.length > 1) {
       trackSel.hidden = false;
       trackSel.innerHTML = score.tracks.map((t, i) => `<option value="${i}">${esc(t.name || `Piste ${i + 1}`)}</option>`).join('');
@@ -890,9 +905,9 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       const m = freqToMidiFloat(r.rawFreq, prefs.a4);
       const near = Math.round(m);
       const c = Math.round((m - near) * 100);
-      heard.textContent = `j'entends ${solfege(near, false)}${Math.floor(near / 12) - 1} ${c >= 0 ? '+' : ''}${c}`;
+      heard.textContent = `🎤 ${solfege(near, false)}${Math.floor(near / 12) - 1} ${Math.abs(c) <= 10 ? '·' : c > 0 ? '♯' : '♭'}`;
       heard.classList.toggle('weak', !r.freq);
-    } else heard.textContent = r.level > 0.15 ? 'son sans hauteur nette' : 'silence';
+    } else heard.textContent = r.level > 0.15 ? '🎤 ~' : '🎤 –';
   }
 
   /** Message d'aide affiché tant que le micro n'est pas opérationnel. */
@@ -1057,7 +1072,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     if (!t) {
       $('tNote').textContent = 'Bravo !';
       $('tPos').textContent = 'Morceau terminé';
-      setVerdict('Morceau terminé 🎉', 'ok');
+      setVerdict('🎉', 'ok');
       board.show([]);
       if (!stepAssisted && nextRound('step', keeper)) {
         // Nouveau tour : on garde le micro allumé.
@@ -1095,7 +1110,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   function stepInstru(index: number) {
     const a = instru;
     const beat = beatsByTarget[index];
-    if (!a || !beat || instruBlocked || !prefs.backing) return;
+    if (!a || !beat || instruBlocked || soundMix() === 'notes') return;
     const next = beatsByTarget[index + 1];
     const from = beat.absolutePlaybackStart;
     const to = next ? next.absolutePlaybackStart : from + beat.playbackDuration;
@@ -1127,20 +1142,20 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     } else errorSince = null;
     switch (u.verdict) {
       case 'silence':
-        setVerdict('À toi de jouer…', '');
+        setVerdict('…', '');
         break;
       case 'listening':
-        setVerdict(prefs.stepDetache ? `Détache : ${ATTACK[inst.id]} pour cette note` : 'Relâche puis rejoue la note', '');
+        setVerdict('↺', '');
         break;
       case 'too-low':
-        setVerdict(`Trop bas (${heard}, ${Math.round(u.cents!)} cents)`, 'bad');
+        setVerdict(`${heard} ♭ ↑`, 'bad');
         break;
       case 'too-high':
-        setVerdict(`Trop haut (${heard}, +${Math.round(u.cents!)} cents)`, 'bad');
+        setVerdict(`${heard} ♯ ↓`, 'bad');
         break;
       case 'holding':
         if (u.cents !== null) holdCents.push(u.cents);
-        setVerdict(prefs.stepHold && u.hold !== undefined ? `Juste, tiens la note… ${'▮'.repeat(Math.round(u.hold * 8))}${'▯'.repeat(8 - Math.round(u.hold * 8))}` : 'Juste, tiens la note…', 'near');
+        setVerdict(prefs.stepHold && u.hold !== undefined ? `✓ ${'▮'.repeat(Math.round(u.hold * 8))}${'▯'.repeat(8 - Math.round(u.hold * 8))}` : '✓ …', 'near');
         break;
       case 'validated': {
         if (u.cents !== null) holdCents.push(u.cents);
@@ -1151,7 +1166,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
         const j: Judgment = hadError ? 'ok' : 'perfect';
         keeper.register(j);
         hadError = false;
-        setVerdict(j === 'perfect' ? '✔ Parfait !' : '✔ Juste', 'ok');
+        setVerdict(j === 'perfect' ? '✔✔' : '✔', 'ok');
         pulse($('tNote'));
         stepInstru(u.index);
         showTarget();
@@ -1164,11 +1179,11 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     if (mic) return stopMic();
     if (!trainer) setupTrainer();
     $('micBtn').textContent = '⏳ Micro';
-    setVerdict('Autorise le micro…', '');
+    setVerdict('🎤 …', '');
     const ok = await startMic((r) => trainer && onUpdate(trainer.update(r.freq, r.time, r.rms), r.time));
     $('micBtn').textContent = ok ? '⏹ Arrêter' : '▶ Commencer';
-    if (ok) setVerdict('À toi de jouer…', '');
-    else setVerdict('Micro indisponible (voir le message ci-dessus)', 'bad');
+    if (ok) setVerdict('…', '');
+    else setVerdict('🎤 ✖', 'bad');
   });
   $('hear').addEventListener('click', () => {
     const beat = trainer && beatsByTarget[trainer.index];
@@ -1338,7 +1353,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
         const c = chordJudge.current(eff);
         const r = chroma && c ? { ...matchChord(chroma, c.name), loose: chordHeardLoosely(chroma, c.name) } : null;
         if (r) r.ok = r.ok || r.loose;
-        $('crHeard').innerHTML = !chroma ? '…' : r && c ? (r.ok ? `✔ ${esc(chordNameFr(c.name))}` : `j'entends <strong>${esc(chordNameFr(r.best))}</strong>`) : '';
+        $('crHeard').innerHTML = !chroma ? '…' : r && c ? (r.ok ? `✔ ${esc(chordNameFr(c.name))}` : `🎤 <strong>${esc(chordNameFr(r.best))}</strong> ✖`) : '';
         const keeper = gamePart() === 'chords' ? gameKeeper : chordKeeper;
         for (const ev of chordJudge.update(eff, r ? r.ok : null)) {
           keeper.register(ev.judgment);
@@ -1382,7 +1397,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     el.textContent = txt;
     if (txt) {
       const hint = document.createElement('small');
-      hint.textContent = 'toucher pour passer';
+      hint.textContent = '⏭';
       el.append(hint);
     }
   };
@@ -1433,7 +1448,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     };
     if (gamePart() === 'chords') {
       const c = chordJudge?.current(highway.tick - prefs.latencyMs * ticksPerMs);
-      if (c && !c.judged && c.ok < 2 && highway.tick >= c.tick + (prefs.latencyMs + 150) * ticksPerMs) pause(() => c.ok >= 2, `⏸ Gratte ${chordNameFr(c.name)}`, () => (c.ok = 2));
+      if (c && !c.judged && c.ok < 2 && highway.tick >= c.tick + (prefs.latencyMs + 150) * ticksPerMs) pause(() => c.ok >= 2, `⏸ ${chordNameFr(c.name)}`, () => (c.ok = 2));
       return;
     }
     const n = judge.notes.find((x) => !x.judged);
@@ -1461,7 +1476,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
           updateGameHud();
         }
         return !!n.judged;
-      }, `⏸ Joue ${n.name ?? n.label}${inst.kind === 'strings' ? ` (${inst.id === 'violin' ? 'doigt' : 'case'} ${n.label})` : ''}`, () => {
+      }, `⏸ ${n.name ?? n.label}${inst.kind === 'strings' && n.name ? ` · ${n.label}` : ''}`, () => {
         n.judged = 'miss';
         gameKeeper.register('miss');
         highway!.feedback(n, 'miss');
@@ -1568,9 +1583,9 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
         .play()
         .then(() => {
           if (!gameRunning) a.pause();
-          a.muted = !prefs.backing;
+          a.muted = soundMix() === 'notes';
         })
-        .catch(() => (a.muted = !prefs.backing));
+        .catch(() => (a.muted = soundMix() === 'notes'));
     }
     try {
       api.play();
@@ -1652,7 +1667,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     $('gStop').hidden = false;
     api.stop();
     const track = api.score?.tracks[Number(trackSel.value) || 0];
-    if (track) api.changeTrackMute([track], !prefs.guide);
+    if (track) api.changeTrackMute([track], soundMix() === 'instru');
     applyBacking();
     // Tu grattes les accords : la guitare d'accompagnement générée se tait.
     if (part !== 'notes') {
@@ -1660,7 +1675,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
       if (g.length) api.changeTrackMute(g, true);
     }
     // Métronome seulement s'il n'y a ni mélodie guide ni accompagnement pour donner le tempo.
-    api.metronomeVolume = prefs.guide || (prefs.backing && backingTracks().length) ? 0 : 0.8;
+    api.metronomeVolume = soundMix() !== 'instru' || (soundMix() !== 'notes' && backingTracks().length) || (!!instru && !instruBlocked && soundMix() !== 'notes') ? 0 : 0.8;
     await countdown();
     gameRunning = true;
     root.classList.add('playing');
@@ -1781,10 +1796,38 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     hype.level = prefs.crowdLevel;
     savePrefs();
   });
-  $<HTMLSelectElement>('mixSel').addEventListener('change', (e) => {
-    prefs.listenMix = (e.target as HTMLSelectElement).value as typeof prefs.listenMix;
+  document.getElementById('easyBtn')?.addEventListener('click', () => {
+    prefs.easyChords = !prefs.easyChords;
     savePrefs();
+    setEasyChords(prefs.easyChords);
+    $('easyBtn').setAttribute('aria-pressed', String(prefs.easyChords));
+    if (source.kind !== 'library') return;
+    const list = document.getElementById('csList');
+    if (list) list.innerHTML = [...new Set(chordChanges(source.song).map((c) => c.name))].map((c) => chordDiagram(c, { size: 'md' })).join('');
+    api.stop();
+    v.loadTex(texFor(source.song), gTracks());
+  });
+  const setMix = (m: typeof prefs.listenMix) => {
+    prefs.listenMix = m;
+    const eff = soundMix();
+    prefs.backing = eff !== 'notes';
+    prefs.guide = eff !== 'instru';
+    savePrefs();
+    $<HTMLSelectElement>('mixSel').value = m;
+    $('gGuide').setAttribute('aria-pressed', String(prefs.guide));
+    $('backing').setAttribute('aria-pressed', String(prefs.backing));
+    if (gameRunning) {
+      const track = api.score?.tracks[Number(trackSel.value) || 0];
+      if (track) api.changeTrackMute([track], soundMix() === 'instru');
+    }
     applyBacking();
+  };
+  $<HTMLSelectElement>('mixSel').addEventListener('change', (e) => setMix((e.target as HTMLSelectElement).value as typeof prefs.listenMix));
+  $('sndBtn').addEventListener('click', () => {
+    const orig = !!instru && !instruBlocked;
+    const order: (typeof prefs.listenMix)[] = orig ? ['instru', 'notes', 'both'] : ['both', 'notes'];
+    const cur = soundMix();
+    setMix(order[(order.indexOf(cur) + 1) % order.length]);
   });
   const lat = $<HTMLInputElement>('gLat');
   lat.addEventListener('input', () => {
@@ -1983,13 +2026,17 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
   });
 
   // ---------- Commandes vocales ----------
-  const voiceMsg = (msg: string, ok: boolean) => {
+  let voiceMsgTimer: ReturnType<typeof setTimeout> | undefined;
+  const voiceMsg = (msg: string, ok: boolean, ms = 2500) => {
     const el = document.getElementById('voiceMsg');
     if (!el) return;
     el.hidden = false;
     el.textContent = msg;
     el.classList.toggle('bad', !ok);
+    clearTimeout(voiceMsgTimer);
+    voiceMsgTimer = setTimeout(() => (el.hidden = true), ms);
   };
+  for (const id of ['voiceMsg', 'micHelp']) document.getElementById(id)?.addEventListener('click', (e) => ((e.currentTarget as HTMLElement).hidden = true));
   function onVoice(c: VoiceCommand, heard: string) {
     voiceMsg(`🗣 « ${heard.trim()} »`, true);
     if (c.kind === 'bpm' && c.value) return setBpm(c.value);
@@ -2079,7 +2126,7 @@ export function openPlayer(app: HTMLElement, source: Source, onExit: () => void,
     $('voiceBtn').setAttribute('aria-pressed', String(on));
     if (on) {
       startVoice(onVoice, voiceMsg);
-      voiceMsg('🗣 À l’écoute. Dis : « joue », « pause », « reprends », « stop » ou « termine », « recommence », « boucle », « plus vite », « moins vite », « tempo 80 », « partie 2 ».', true);
+      voiceMsg('🗣 Dis : « joue » · « pause » · « stop » · « recommence » · « plus vite »', true, 5000);
     }
     else {
       stopVoice();

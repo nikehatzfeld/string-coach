@@ -3,7 +3,7 @@ import type { Judgment } from './scoring';
 import { solfege } from '../songs/positions';
 
 const COLORS: Record<Judgment, string> = { perfect: '#4fd1a5', good: '#5aa9ff', ok: '#ffb547', miss: '#ff6b6b' };
-const LABEL: Record<Judgment, string> = { perfect: 'Parfait !', good: 'Bien', ok: 'Presque', miss: 'Raté' };
+const LABEL: Record<Judgment, string> = { perfect: '✔✔', good: '✔', ok: '≈', miss: '✖' };
 
 /**
  * Piste de chant (style karaoké) : le temps défile de droite à gauche, la hauteur est verticale et FIXE.

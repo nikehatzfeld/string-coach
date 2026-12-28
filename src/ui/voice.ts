@@ -116,7 +116,7 @@ export function startVoice(onCommand: (c: VoiceCommand, heard: string) => void, 
       const heard = r[0].transcript;
       const cmd = parseVoice(heard);
       if (cmd) onCommand(cmd, heard);
-      else onStatus(`« ${heard.trim()} » : commande inconnue`, false);
+      else onStatus(`🗣 « ${heard.trim()} » ?`, false);
     }
   };
   rec.onerror = (e) => {
@@ -131,7 +131,7 @@ export function startVoice(onCommand: (c: VoiceCommand, heard: string) => void, 
   };
   try {
     rec.start();
-    onStatus('🗣 À l’écoute : « joue », « stop », « suivant », « recommence », « plus vite », « tempo 80 », « la ligne », « métronome »…', true);
+    onStatus('🗣 J’écoute', true);
   } catch {
     onStatus('Impossible de démarrer les commandes vocales.', false);
   }

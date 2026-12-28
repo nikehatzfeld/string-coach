@@ -1128,3 +1128,31 @@ body.in-player .tuner-float, body.in-player .metro { right: 0.75rem; bottom: 0.7
   .player.mode-game .game-actions { flex-wrap: nowrap; gap: 0.35rem; }
   .player.mode-game .game-actions button { padding: 0.3em 0.6em; font-size: 0.9rem; }
 }
+
+/* ===== Affichage stable : aucun message ne doit faire bouger l'écran ===== */
+.tuner-line { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; height: 1.6em; }
+.tuner-line .verdict, .verdict { white-space: nowrap; overflow: hidden; text-overflow: clip; height: 1.5em; line-height: 1.5em; min-height: 0; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+.heard { display: inline-block; width: 5.2rem; min-width: 0; white-space: nowrap; overflow: hidden; }
+.player .step .target { flex: 0 0 auto; width: 10.5rem; overflow: hidden; white-space: nowrap; }
+.player .step .target .pos { overflow: hidden; text-overflow: ellipsis; }
+.cr-heard { height: 1.3rem; min-height: 0; white-space: nowrap; overflow: hidden; }
+.lyrics-strip { height: 3.6rem; overflow: hidden; box-sizing: border-box; }
+.lyrics-strip[hidden] { display: none; }
+.ly-now, .ly-next { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.inst-voice .lyrics-strip { height: 5rem; }
+.player.mode-game #lyrics { height: auto; }
+/* Messages (micro, voix) : en surimpression, jamais dans le flux de la page */
+.player .mic-help, .player .voice-msg { position: fixed; left: 50%; transform: translateX(-50%); z-index: 60; margin: 0; max-width: min(92vw, 560px); box-shadow: 0 10px 30px rgba(0,0,0,0.45); cursor: pointer; }
+.player .mic-help { top: 4.2rem; background: #2a2416; }
+.player .voice-msg { bottom: 1.2rem; padding: 0.45rem 1rem; border-radius: 999px; background: rgba(10, 12, 18, 0.92); border: 1px solid var(--border); font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 640px) {
+  .player .step .target { width: 7.5rem; }
+  .heard { display: none; }
+  .lyrics-strip { height: 3.2rem; }
+}
+.voice-btn[aria-pressed="true"] { border-color: var(--bad); color: #fff; background: color-mix(in srgb, var(--bad) 35%, transparent); animation: pulseWait 1.4s ease-in-out infinite; }
+.voice-btn[disabled] { opacity: 0.4; }
+.snd-btn { white-space: nowrap; font-weight: 700; border-color: var(--accent); }
+.cd-easy { margin-left: 0.35rem; font-size: 0.62rem; font-weight: 700; padding: 0.05rem 0.35rem; border-radius: 999px; background: color-mix(in srgb, var(--ok) 25%, transparent); color: var(--ok); vertical-align: middle; }
+.cd-barre-tag { font-size: 0.7rem; font-weight: 700; color: var(--accent); }
+.tn-guitar-mode .tn-strings, .tn-guitar-mode .tn-scale, .tn-guitar-mode .tn-hint { display: none !important; }

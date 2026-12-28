@@ -306,7 +306,7 @@ function openChord(name: string) {
           ? streak > 6
             ? `✅ <strong>${esc(chordNameFr(name))}</strong> reconnu !`
             : `✔ ça ressemble à ${esc(chordNameFr(name))}…`
-          : `j'entends plutôt <strong>${esc(chordNameFr(r.best))}</strong> : vérifie chaque corde`;
+          : `🎤 <strong>${esc(chordNameFr(r.best))}</strong> ✖`;
       }, prefs.micId || undefined);
       q('chMic').textContent = '🎤 J’écoute…';
     } catch {
