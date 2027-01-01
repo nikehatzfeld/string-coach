@@ -121,6 +121,17 @@ tar czf recettes-transcription.tar.gz -C vault-src/transcribe recettes warp/*/gr
 
 Puis retire l'ancienne archive du coffre et ajoute la nouvelle avec `remove` et `add`. Enfin, committe `public/vault/`. Au déverrouillage, l'appli remplace les copies d'une révision plus ancienne.
 
+## Mélodie chantée → partie guitare note à note
+
+Pour que « 🎼 Mélodie » soit la mélodie chantée (et non une basse ou des arpèges) :
+
+1. `python tools/transcribe/crepe_voice.py <clé>` : hauteur de la voix isolée (`warp/<clé>/vocals.wav`) → `warp/<clé>/f0.npz`.
+2. `python tools/transcribe/mel.py '<config json>'` : notes en croches calées sur la grille, gamme imposée (`"key": [tonique, "maj"|"min"]`, d'après les accords), lignes de paroles identiques unifiées (`"timed"`), fragments isolés retirés, `"start_bar"` pour ignorer une intro instrumentale. Affiche la justesse (part du chant couverte par la bonne note) : viser ≥ 69 %.
+3. Vérifier contre une tablature de la ligne vocale si elle existe (`ugref.py tab.txt <transposition>` donne les hauteurs ; option `"refs"` pour corriger les hauteurs, à n'utiliser que si la justesse ne baisse pas).
+4. Voix parlée ou rappée (justesse < 65 %) : ne pas livrer de mélodie, garder le riff.
+
+Les paroles horodatées ne sont fiables qu'au début de chaque ligne (les syllabes sont réparties) : ne pas s'en servir comme attaques.
+
 ## Fichiers
 
 | Fichier | Rôle |
