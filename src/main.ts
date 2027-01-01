@@ -9,7 +9,7 @@ import { renderHarmony } from './ui/harmony';
 import { renderChords } from './ui/chords';
 import { closeVoiceStudio, renderVoiceStudio } from './ui/voice-studio';
 import { closeChordPlay, renderChordPlay } from './ui/chord-play';
-import type { ChordChart } from './courses/chords-content';
+import { chart, type ChordChart } from './courses/chords-content';
 import { closeImprov, renderImprov, type ImprovPreset } from './ui/improv';
 import { closePlayer, openPlayer, type Source } from './ui/player';
 import { installSpatialNav } from './ui/spatial-nav';
@@ -61,7 +61,10 @@ function course(): void {
   closePlayer();
   returnTo = 'course';
   consumeMarkDone();
-  renderCourse(app, play, home);
+  renderCourse(app, play, home, (c, title) => {
+    if ('changes' in c) chords('changes', c.changes, course);
+    else chordPlay(chart(`course-${c.grid}`, title, c.grid, [4, 4], c.bpm, { pattern: c.pattern as ChordChart['pattern'] }), course);
+  });
   window.scrollTo({ top: 0 });
 }
 
@@ -73,11 +76,11 @@ function harmony(): void {
   window.scrollTo({ top: 0 });
 }
 
-function chords(tab: 'dict' | 'course' | 'prog' | 'changes' | 'songs' = 'dict'): void {
+function chords(tab: 'dict' | 'course' | 'prog' | 'changes' | 'songs' = 'dict', pair?: [string, string], back: () => void = home): void {
   closePlayer();
   closeChordPlay();
   returnTo = 'chords';
-  renderChords(app, home, (c) => chordPlay(c, () => chords(tab === 'dict' ? 'songs' : tab)), tab);
+  renderChords(app, back, (c) => chordPlay(c, () => chords(tab === 'dict' ? 'songs' : tab, pair, back)), tab, undefined, pair);
   window.scrollTo({ top: 0 });
 }
 

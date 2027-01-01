@@ -21,7 +21,7 @@ const doneSet = (): Set<number> => {
 
 let stopAll: (() => void) | null = null;
 
-export function renderChords(app: HTMLElement, back: () => void, play: (c: ChordChart) => void, tab: Tab = 'dict', lessonN?: number): void {
+export function renderChords(app: HTMLElement, back: () => void, play: (c: ChordChart) => void, tab: Tab = 'dict', lessonN?: number, pair: [string, string] = ['Am', 'C']): void {
   stopAll?.();
   stopAll = null;
   const go = (t: Tab, n?: number) => renderChords(app, back, play, t, n);
@@ -42,7 +42,7 @@ export function renderChords(app: HTMLElement, back: () => void, play: (c: Chord
   if (tab === 'dict') body = dictHtml();
   else if (tab === 'course') body = lessonN ? lessonHtml(lessonN) : courseHtml();
   else if (tab === 'prog') body = progHtml();
-  else if (tab === 'changes') body = changesHtml();
+  else if (tab === 'changes') body = changesHtml(pair);
   else body = songsHtml();
   app.innerHTML = `${head}<main class="home chords-page">${body}</main>`;
   app.querySelector('#chBack')!.addEventListener('click', () => {
@@ -160,7 +160,7 @@ function lessonHtml(n: number): string {
 
 const CHANGE_CHORDS = ['Em', 'Am', 'E', 'A', 'D', 'G', 'C', 'Dm', 'E7', 'A7', 'D7', 'G7', 'B7', 'F', 'Bm', 'Cmaj7', 'Fmaj7'];
 
-function changesHtml(): string {
+function changesHtml(pair: [string, string]): string {
   const opt = (sel: string) => CHANGE_CHORDS.map((c) => `<option value="${c}" ${c === sel ? 'selected' : ''}>${esc(chordNameFr(c))} (${c})</option>`).join('');
   const best = progress as unknown as { chordChanges?: Record<string, number> };
   const records = Object.entries(best.chordChanges ?? {})
@@ -169,9 +169,10 @@ function changesHtml(): string {
     .map(([k, v]) => `<li>${esc(k.replace('-', ' ↔ '))} : <strong>${v}</strong> changements / minute</li>`)
     .join('');
   return `<p class="hint">La méthode la plus efficace pour progresser : changer d'accord le plus de fois possible en une minute, en grattant une fois chaque accord. Le micro compte les changements réussis.</p>
+    <ol class="ch-steps"><li>Choisis les 2 accords (diagrammes ci-dessous).</li><li>Touche <strong>⏱ 1 minute au micro</strong>, puis gratte le 1er accord : le chrono démarre.</li><li>Alterne les 2 accords en grattant une fois chacun : le compteur monte à chaque accord reconnu.</li><li>Note ton score, puis recommence avec une autre paire.</li></ol>
     <div class="toolbar ch-pick">
-      <label>Accord 1 <select id="cA">${opt('Am')}</select></label>
-      <label>Accord 2 <select id="cB">${opt('C')}</select></label>
+      <label>Accord 1 <select id="cA">${opt(pair[0])}</select></label>
+      <label>Accord 2 <select id="cB">${opt(pair[1])}</select></label>
       <button id="cMinute" class="primary">⏱ 1 minute au micro</button>
       <button id="cRhythm">🎸 En rythme (lecteur)</button>
     </div>

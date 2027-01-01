@@ -14,7 +14,9 @@ function state(): CourseState {
 
 let timer: { key: string; end: number; id: number } | null = null;
 
-export function renderCourse(app: HTMLElement, open: OpenFn, back: () => void): void {
+export type ChordsFn = (c: NonNullable<import('../courses/plans').CourseItem['chords']>, title: string) => void;
+
+export function renderCourse(app: HTMLElement, open: OpenFn, back: () => void, openChords?: ChordsFn): void {
   const st = state();
   const course = COURSES[prefs.instrument];
   const today = dayKey(new Date());
@@ -59,7 +61,9 @@ export function renderCourse(app: HTMLElement, open: OpenFn, back: () => void): 
                   <span class="muted">${esc(it.how)}</span>
                 </div>
                 ${
-                  it.offline || !song
+                  it.chords && openChords
+                    ? `<button class="primary" data-chords="${it.key}">🎸 Ouvrir l’exercice</button>`
+                    : it.offline || !song
                     ? `<button class="timer-btn" data-timer="${it.key}" data-min="${it.minutes}">⏱ ${it.minutes}:00</button>`
                     : `<button class="primary" data-open="${it.key}">${it.mode === 'game' ? '🎮' : it.mode === 'step' ? '🎯' : '🎧'} Ouvrir</button>`
                 }
@@ -80,7 +84,7 @@ export function renderCourse(app: HTMLElement, open: OpenFn, back: () => void): 
       </section>
     </main>`;
 
-  const rerender = () => renderCourse(app, open, back);
+  const rerender = () => renderCourse(app, open, back, openChords);
   app.querySelector('#cBack')!.addEventListener('click', back);
   on(app, '[data-week]', 'click', (b) => {
     st.week = Number(b.dataset.week);
@@ -110,6 +114,10 @@ export function renderCourse(app: HTMLElement, open: OpenFn, back: () => void): 
     rerender();
   };
   on(app, '[data-done]', 'click', (b) => markDone(b.dataset.done!));
+  on(app, '[data-chords]', 'click', (b) => {
+    const it = items.find((i) => i.key === b.dataset.chords)!;
+    if (it.chords && openChords) openChords(it.chords, it.title);
+  });
   on(app, '[data-open]', 'click', (b) => {
     const it = items.find((i) => i.key === b.dataset.open)!;
     const song = resolveSong(it.song)!;
