@@ -20,6 +20,8 @@ export interface CourseItem {
   bpm?: number;
   /** Exercice hors application (accords, archet…) : minuteur et case à cocher. */
   offline?: boolean;
+  /** Guitare : exercice d'accords dans l'app (changements chronométrés au micro, ou grille jouée en rythme). */
+  chords?: { changes: [string, string] } | { grid: string; pattern: string; bpm: number };
 }
 
 export interface CourseStage {
@@ -117,7 +119,7 @@ const GUITAR: CourseStage[] = [
     goal: 'Accords Ré, La, Mi ; un doigt par case',
     items: [
       { block: 'warmup', title: 'Spider 1-2-3-4', how: 'Chromatique, un doigt par case, de la corde 6 à la corde 1, à 60 BPM.', song: 'chromatique', mode: 'step', bpm: 60 },
-      { block: 'technique', title: 'Changements en une minute : Ré–La, Ré–Mi, La–Mi', how: 'Chronomètre 1 minute par paire et compte les changements (objectif : 30 par minute).', offline: true },
+      { block: 'technique', title: 'Changements en une minute : Ré–La, Ré–Mi, La–Mi', how: 'Passe d’un accord à l’autre le plus vite possible, en grattant une fois chaque accord. 1 minute par paire (Ré–La, puis Ré–Mi, puis La–Mi) : le micro compte tes changements. Objectif : 30 par minute.', offline: true, chords: { changes: ['D', 'A'] } },
       { block: 'piece', title: 'Hot Cross Buns', how: 'Mélodie sur les cordes aiguës.', song: 'hot-cross-buns', mode: 'step', bpm: 60 },
       { block: 'rhythm', title: 'Mary Had a Little Lamb', how: 'Mode jeu.', song: 'mary-had-a-little-lamb', mode: 'game', bpm: 70 },
     ],
@@ -128,7 +130,7 @@ const GUITAR: CourseStage[] = [
     items: [
       { block: 'warmup', title: 'Spider, variante 4-3-2-1', how: 'Propre avant d’accélérer.', song: 'chromatique', mode: 'step', bpm: 66 },
       { block: 'technique', title: 'Pentatonique de Mi mineur', how: 'Position ouverte, lentement.', song: 'penta-mi-mineur', mode: 'step', bpm: 70 },
-      { block: 'technique', title: 'Grattage en croches', how: 'Bras en pendule constant, sur Am – Em – Dm (objectif : 40 changements par minute).', offline: true },
+      { block: 'technique', title: 'Grattage en croches', how: 'Bras en pendule constant (bas-haut sur chaque croche), sur Am – Em – Dm, avec le lecteur qui joue en rythme.', offline: true, chords: { grid: 'Am | Em | Dm | Am', pattern: 'croches', bpm: 60 } },
       { block: 'piece', title: 'Frère Jacques', how: 'Mélodie.', song: 'frere-jacques', mode: 'step', bpm: 80 },
       { block: 'rhythm', title: 'Ode à la joie', how: 'Mode jeu.', song: 'ode-joie', mode: 'game', bpm: 80 },
     ],
@@ -139,7 +141,7 @@ const GUITAR: CourseStage[] = [
     items: [
       { block: 'warmup', title: 'Spider, variante 1-3-2-4', how: 'À mi-vitesse.', song: 'chromatique', mode: 'step', bpm: 70 },
       { block: 'technique', title: 'Gamme de Sol majeur', how: '1re position.', song: 'gamme-g-major', mode: 'step', bpm: 80 },
-      { block: 'technique', title: 'Suite I–IV–V en Sol (G – C – D)', how: 'Motif bas bas haut haut bas haut à 80 BPM.', offline: true },
+      { block: 'technique', title: 'Suite I–IV–V en Sol (G – C – D)', how: 'Motif bas bas haut haut bas haut, avec le lecteur (commence lentement, vise 80 BPM).', offline: true, chords: { grid: 'G | C | D | G', pattern: 'pop', bpm: 70 } },
       { block: 'piece', title: 'When the Saints Go Marching In', how: 'Avec l’accompagnement.', song: 'saints', mode: 'step', bpm: 100 },
       { block: 'rhythm', title: 'London Bridge', how: 'Mode jeu.', song: 'london-bridge', mode: 'game', bpm: 90 },
     ],
